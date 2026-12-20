@@ -64,7 +64,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.GridView
-import com.example.car.GaugeBitmapRenderer
+import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.foundation.layout.aspectRatio
+import com.example.car.WidescreenClusterRenderer
 import com.example.data.GaugeStyle
 import com.example.R
 import com.example.data.CarConnectionStatus
@@ -323,61 +327,71 @@ fun CarAutoScreen(
                             val unit = uiState.settings.speedUnit
                             val previewTelemetry = remember(uiState.telemetry, uiState.settings.gaugeStyle) {
                                 if (uiState.telemetry.currentSpeedMps > 1f) uiState.telemetry
-                                else uiState.telemetry.copy(currentSpeedMps = 23.5f, slopePercent = 2.4f)
+                                else uiState.telemetry.copy(
+                                    currentSpeedMps = 26f,
+                                    slopePercent = 1.8f,
+                                    gpsStatus = com.example.data.GpsStatus.ACTIVE
+                                )
                             }
-                            val gaugeBmp = remember(previewTelemetry, uiState.settings.gaugeStyle, unit, uiState.settings.speedLimitValue) {
-                                GaugeBitmapRenderer.renderCockpitGaugeBitmap(
+                            val clusterBmp = remember(
+                                previewTelemetry,
+                                uiState.settings.gaugeStyle,
+                                unit,
+                                uiState.settings.speedLimitValue,
+                                uiState.assistant.latestMessage
+                            ) {
+                                WidescreenClusterRenderer.renderPreviewBitmap(
                                     context = context,
                                     telemetry = previewTelemetry,
                                     style = uiState.settings.gaugeStyle,
                                     unit = unit,
-                                    speedLimit = uiState.settings.speedLimitValue
+                                    speedLimit = uiState.settings.speedLimitValue,
+                                    latestAiMessage = uiState.assistant.latestMessage
                                 ).asImageBitmap()
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1.1f),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "${NavigationHelper.formatSpeedInt(previewTelemetry.currentSpeedMps, unit)} ${unit.label} · ${uiState.settings.gaugeStyle.displayName}",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = Color.White
-                                    )
-                                    Text(
-                                        text = "${NavigationHelper.formatDistance(uiState.telemetry.distanceMeters, unit)} · ${NavigationHelper.formatDuration(uiState.telemetry.elapsedSeconds)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFF94A3B8)
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Button(
-                                            onClick = onToggleTrip,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(
-                                                if (uiState.telemetry.tripState == TripState.RUNNING) "Duraklat" else "Başlat",
-                                                maxLines = 1
-                                            )
-                                        }
-                                        OutlinedButton(
-                                            onClick = { onGaugeStyleChange(uiState.settings.gaugeStyle.next()) },
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text("Kadran", color = Color.White, maxLines = 1)
-                                        }
-                                    }
-                                }
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Image(
-                                    bitmap = gaugeBmp,
-                                    contentDescription = "Android Auto canlı kadran önizlemesi",
+                                    bitmap = clusterBmp,
+                                    contentDescription = "Tam ekran Android Auto kokpit önizlemesi",
+                                    contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(136.dp)
+                                        .fillMaxWidth()
+                                        .aspectRatio(16f / 8.8f)
                                         .clip(RoundedCornerShape(14.dp))
                                 )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = onToggleTrip,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (uiState.telemetry.tripState == TripState.RUNNING) Icons.Rounded.Pause else Icons.Rounded.FiberManualRecord,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.size(4.dp))
+                                        Text(
+                                            if (uiState.telemetry.tripState == TripState.RUNNING) "Duraklat" else "Kaydet",
+                                            maxLines = 1
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onGaugeStyleChange(uiState.settings.gaugeStyle.next()) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Tune,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.size(4.dp))
+                                        Text(uiState.settings.gaugeStyle.displayName, color = Color.White, maxLines = 1)
+                                    }
+                                }
                             }
                         }
 
