@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Brightness5
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
@@ -75,6 +76,7 @@ fun SettingsScreen(
     onSpeedLimitChange: (Int) -> Unit,
     onHapticChange: (Boolean) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
+    onAutoRecordChange: (Boolean) -> Unit,
     onDayModeChange: (Boolean) -> Unit,
     onRequestLocationPermission: () -> Unit,
     modifier: Modifier = Modifier
@@ -323,6 +325,18 @@ fun SettingsScreen(
                         checked = settings.keepScreenOn,
                         onCheckedChange = onKeepScreenOnChange,
                         testTag = "keep_screen_on_switch"
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        color = accents.cardBorder
+                    )
+                    ToggleRow(
+                        icon = Icons.Rounded.DirectionsCar,
+                        title = stringResource(R.string.settings_auto_record_label),
+                        subtitle = stringResource(R.string.settings_auto_record_desc),
+                        checked = settings.autoRecordOnCarConnect,
+                        onCheckedChange = onAutoRecordChange,
+                        testTag = "auto_record_car_switch"
                     )
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 12.dp),

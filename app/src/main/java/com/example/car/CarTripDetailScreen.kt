@@ -13,6 +13,7 @@ import androidx.car.app.model.Template
 import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import com.example.R
 import com.example.data.AppSettings
 import com.example.data.NavigationHelper
 import com.example.data.SettingsRepository
@@ -61,18 +62,32 @@ class CarTripDetailScreen(
         val durStr = NavigationHelper.formatDuration(trip.durationSeconds)
         val avgStr = NavigationHelper.formatSpeedDecimal(trip.avgSpeedMps, unit)
         val maxStr = "${NavigationHelper.formatSpeedInt(trip.maxSpeedMps, unit)} ${unit.label}"
+        val styleAccent = GaugeBitmapRenderer.accentColorFor(settings.gaugeStyle)
+
+        val distIcon = CarIcon.Builder(
+            IconCompat.createWithBitmap(
+                GaugeBitmapRenderer.renderRowIconBadge(carContext, R.drawable.ic_car_history, "#00D4FF")
+            )
+        ).build()
+        val statsIcon = CarIcon.Builder(
+            IconCompat.createWithBitmap(
+                GaugeBitmapRenderer.renderRowIconBadge(carContext, R.drawable.ic_car_gauge, "#FFD026")
+            )
+        ).build()
 
         val paneBuilder = Pane.Builder()
             .addRow(
                 Row.Builder()
                     .setTitle("$distStr · $durStr")
                     .addText("Ort: $avgStr · Maks: $maxStr · ${trip.routePointsCount} GPS noktası")
+                    .setImage(distIcon, Row.IMAGE_TYPE_LARGE)
                     .build()
             )
             .addRow(
                 Row.Builder()
                     .setTitle("Sürüş İstatistikleri")
                     .addText("Tırmanış: ${trip.elevationGainMeters.toInt()} m · Sert Fren: ${trip.hardBrakeCount} · Ani Gaz: ${trip.hardAccelCount}")
+                    .setImage(statsIcon, Row.IMAGE_TYPE_LARGE)
                     .build()
             )
             .addAction(
@@ -103,7 +118,8 @@ class CarTripDetailScreen(
                 durationSeconds = trip.durationSeconds,
                 maxSpeedMps = trip.maxSpeedMps,
                 unit = unit,
-                isLiveRecording = false
+                isLiveRecording = false,
+                accentOverride = styleAccent
             )
             paneBuilder.setImage(
                 CarIcon.Builder(IconCompat.createWithBitmap(routeBmp)).build()

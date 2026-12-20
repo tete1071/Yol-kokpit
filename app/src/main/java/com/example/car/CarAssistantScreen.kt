@@ -143,7 +143,8 @@ class CarAssistantScreen(carContext: CarContext) : Screen(carContext) {
                     eventType = latestMessage?.eventType,
                     speedInt = speedInt,
                     unitLabel = settings.speedUnit.label,
-                    slopePercent = telemetry.slopePercent
+                    slopePercent = telemetry.slopePercent,
+                    gaugeStyle = settings.gaugeStyle
                 )
                 builder.setImage(
                     CarIcon.Builder(IconCompat.createWithBitmap(orbBmp)).build()

@@ -23,6 +23,7 @@ class SettingsRepository private constructor(private val context: Context) {
         val HAPTIC_WARNING = booleanPreferencesKey("haptic_warning")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val DAY_MODE = booleanPreferencesKey("day_mode")
+        val AUTO_RECORD_ON_CAR_CONNECT = booleanPreferencesKey("auto_record_on_car_connect")
         val GAUGE_STYLE = stringPreferencesKey("gauge_style")
 
         val DRIVER_NAME = stringPreferencesKey("driver_name")
@@ -52,6 +53,7 @@ class SettingsRepository private constructor(private val context: Context) {
             hapticWarningEnabled = prefs[Keys.HAPTIC_WARNING] ?: true,
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: true,
             dayModeEnabled = prefs[Keys.DAY_MODE] ?: false,
+            autoRecordOnCarConnect = prefs[Keys.AUTO_RECORD_ON_CAR_CONNECT] ?: true,
             gaugeStyle = gaugeStyle,
             driverName = prefs[Keys.DRIVER_NAME] ?: "",
             hasSeenWelcomePrompt = prefs[Keys.HAS_SEEN_WELCOME] ?: false,
@@ -97,6 +99,10 @@ class SettingsRepository private constructor(private val context: Context) {
 
     suspend fun setDayModeEnabled(enabled: Boolean) {
         context.yokKokpitDataStore.edit { it[Keys.DAY_MODE] = enabled }
+    }
+
+    suspend fun setAutoRecordOnCarConnect(enabled: Boolean) {
+        context.yokKokpitDataStore.edit { it[Keys.AUTO_RECORD_ON_CAR_CONNECT] = enabled }
     }
 
     suspend fun setGaugeStyle(style: GaugeStyle) {

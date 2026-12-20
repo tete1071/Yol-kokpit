@@ -410,6 +410,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setAutoRecordOnCarConnect(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setAutoRecordOnCarConnect(enabled)
+        }
+    }
+
     fun setDayModeEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepo.setDayModeEnabled(enabled)

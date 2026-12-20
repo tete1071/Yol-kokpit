@@ -82,17 +82,39 @@ class CarTripSummaryScreen(carContext: CarContext) : Screen(carContext) {
 
         val hasDataToSave = telemetry.elapsedSeconds > 0L || telemetry.distanceMeters >= 1.0 || telemetry.activeRoutePoints.isNotEmpty()
 
+        val isLive = telemetry.tripState == TripState.RUNNING
+        val speedBadge = CarIcon.Builder(
+            IconCompat.createWithBitmap(
+                GaugeBitmapRenderer.renderRowIconBadge(
+                    carContext,
+                    R.drawable.ic_car_dashboard,
+                    if (isLive) "#FF4D5E" else "#2EE59D"
+                )
+            )
+        ).build()
+        val routeBadge = CarIcon.Builder(
+            IconCompat.createWithBitmap(
+                GaugeBitmapRenderer.renderRowIconBadge(
+                    carContext,
+                    R.drawable.ic_car_gauge,
+                    "#FFD026"
+                )
+            )
+        ).build()
+
         val paneBuilder = Pane.Builder()
             .addRow(
                 Row.Builder()
                     .setTitle("$currentSpeed ${unit.label} · $distance")
                     .addText("Süre: $duration · Ort: $avgSpeed · Maks: $maxSpeed")
+                    .setImage(speedBadge, Row.IMAGE_TYPE_LARGE)
                     .build()
             )
             .addRow(
                 Row.Builder()
                     .setTitle("Rota: ${telemetry.activeRoutePoints.size} GPS noktası")
                     .addText("Tırmanış: ${telemetry.elevationGainMeters.toInt()} m · Sert Fren: ${telemetry.hardBrakeCount} · Ani Gaz: ${telemetry.hardAccelCount}")
+                    .setImage(routeBadge, Row.IMAGE_TYPE_LARGE)
                     .build()
             )
             .addAction(

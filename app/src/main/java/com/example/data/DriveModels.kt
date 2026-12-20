@@ -204,6 +204,7 @@ data class AppSettings(
     val hapticWarningEnabled: Boolean = true,
     val keepScreenOn: Boolean = true,
     val dayModeEnabled: Boolean = false,
+    val autoRecordOnCarConnect: Boolean = true,
     val gaugeStyle: GaugeStyle = GaugeStyle.SPORT,
     val driverName: String = "",
     val hasSeenWelcomePrompt: Boolean = false,

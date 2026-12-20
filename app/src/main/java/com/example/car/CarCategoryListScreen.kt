@@ -21,8 +21,19 @@ class CarCategoryListScreen(
 
     override fun onGetTemplate(): Template {
         val listBuilder = ItemList.Builder()
+        val accentHex = when (category.id) {
+            "fuel" -> "#FF6B6B"
+            "ev" -> "#2EE59D"
+            "parking" -> "#4EA8FF"
+            "coffee" -> "#FF9F1C"
+            "service" -> "#FFD026"
+            "hospital" -> "#FF4D5E"
+            else -> "#00D4FF"
+        }
         val categoryIcon = CarIcon.Builder(
-            IconCompat.createWithResource(carContext, category.carIconRes)
+            IconCompat.createWithBitmap(
+                GaugeBitmapRenderer.renderRowIconBadge(carContext, category.carIconRes, accentHex)
+            )
         ).build()
 
         category.subQueries.forEach { sub ->
@@ -30,7 +41,7 @@ class CarCategoryListScreen(
                 Row.Builder()
                     .setTitle(sub.title)
                     .addText(sub.subtitle)
-                    .setImage(categoryIcon)
+                    .setImage(categoryIcon, Row.IMAGE_TYPE_LARGE)
                     .setBrowsable(false)
                     .setOnClickListener {
                         val launched = NavigationHelper.launchCarNavigation(carContext, sub.query)

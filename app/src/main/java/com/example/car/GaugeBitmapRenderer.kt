@@ -2,6 +2,7 @@ package com.example.car
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -36,6 +37,7 @@ object GaugeBitmapRenderer {
 
     private var cachedDisplayFont: Typeface? = null
     private var cachedMonoFont: Typeface? = null
+    private var cachedCarbonShader: BitmapShader? = null
 
     private fun displayFont(context: Context): Typeface {
         cachedDisplayFont?.let { return it }
@@ -51,6 +53,34 @@ object GaugeBitmapRenderer {
             .getOrNull()
             ?.also { cachedMonoFont = it }
             ?: Typeface.MONOSPACE
+    }
+
+    private fun carbonShader(): BitmapShader {
+        cachedCarbonShader?.let { return it }
+        val tile = 16
+        val bmp = Bitmap.createBitmap(tile, tile, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.parseColor("#0B0F15"))
+        val p1 = Paint().apply { color = Color.parseColor("#161E29") }
+        val p2 = Paint().apply { color = Color.parseColor("#111720") }
+        val p3 = Paint().apply { color = Color.parseColor("#1C2532") }
+        c.drawRect(0f, 0f, 8f, 4f, p1)
+        c.drawRect(8f, 4f, 16f, 8f, p1)
+        c.drawRect(0f, 8f, 8f, 12f, p2)
+        c.drawRect(8f, 12f, 16f, 16f, p2)
+        c.drawRect(4f, 4f, 12f, 8f, p3)
+        c.drawRect(0f, 12f, 4f, 16f, p3)
+        c.drawRect(12f, 12f, 16f, 16f, p3)
+        return BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).also {
+            cachedCarbonShader = it
+        }
+    }
+
+    fun accentColorFor(style: GaugeStyle): Int = when (style) {
+        GaugeStyle.SPORT -> Color.parseColor("#FFD026")
+        GaugeStyle.HUD -> Color.parseColor("#00D4FF")
+        GaugeStyle.CLASSIC -> Color.parseColor("#FF9F1C")
+        GaugeStyle.MINIMAL -> Color.parseColor("#4EA8FF")
     }
 
     fun renderCockpitGaugeBitmap(
@@ -633,6 +663,130 @@ object GaugeBitmapRenderer {
         )
     }
 
+    fun renderGaugeSelectionCard(
+        context: Context,
+        telemetry: DriveTelemetry,
+        style: GaugeStyle,
+        unit: SpeedUnit,
+        speedLimit: Int,
+        isSelected: Boolean
+    ): Bitmap {
+        val w = 480
+        val h = 300
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val wf = w.toFloat()
+        val hf = h.toFloat()
+        val accent = accentColorFor(style)
+        val monFont = monoFont(context)
+        val dispFont = displayFont(context)
+
+        val outerRect = RectF(4f, 4f, wf - 4f, hf - 4f)
+        val corner = 30f
+
+        // Carbon outer shell
+        canvas.drawRoundRect(outerRect, corner, corner, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = carbonShader()
+        })
+
+        // Clip rounded inner preview rendered from WidescreenClusterRenderer
+        val previewInset = 10f
+        val innerRect = RectF(previewInset, previewInset, wf - previewInset, hf - previewInset)
+        val preview = WidescreenClusterRenderer.renderPreviewBitmap(
+            context = context,
+            telemetry = telemetry,
+            style = style,
+            unit = unit,
+            speedLimit = speedLimit,
+            width = (wf - previewInset * 2).toInt(),
+            height = (hf - previewInset * 2).toInt()
+        )
+        canvas.save()
+        val clipPath = Path().apply {
+            addRoundRect(innerRect, corner - 6f, corner - 6f, Path.Direction.CW)
+        }
+        canvas.clipPath(clipPath)
+        canvas.drawBitmap(preview, previewInset, previewInset, Paint(Paint.FILTER_BITMAP_FLAG))
+
+        // Subtle vignette edge sheen so border reads super crisp
+        canvas.drawRect(
+            innerRect,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, innerRect.top, 0f, innerRect.bottom,
+                    intArrayOf(
+                        Color.parseColor("#33000000"),
+                        Color.TRANSPARENT,
+                        Color.parseColor("#55000000")
+                    ),
+                    floatArrayOf(0f, 0.55f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+        canvas.restore()
+
+        // Glowing border ring
+        if (isSelected) {
+            canvas.drawRoundRect(
+                outerRect, corner, corner,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = 10f
+                    color = ColorUtils.setAlphaComponent(accent, 95)
+                }
+            )
+        }
+        canvas.drawRoundRect(
+            outerRect, corner, corner,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.style = Paint.Style.STROKE
+                strokeWidth = if (isSelected) 4.5f else 2.5f
+                shader = LinearGradient(
+                    0f, 0f, wf, hf,
+                    if (isSelected) accent else ColorUtils.setAlphaComponent(accent, 115),
+                    if (isSelected) ColorUtils.blendARGB(accent, Color.WHITE, 0.25f) else Color.parseColor("#2A3648"),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+
+        // Bottom-left style tag pill
+        val tagText = style.displayName.uppercase()
+        val tagTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create(dispFont, Typeface.BOLD)
+            textSize = 16f
+            color = if (isSelected) Color.parseColor("#081018") else Color.parseColor("#E6EEF8")
+            letterSpacing = 0.06f
+        }
+        val tw = tagTextPaint.measureText(tagText)
+        val tagRect = RectF(22f, hf - 50f, 22f + tw + 26f, hf - 20f)
+        canvas.drawRoundRect(
+            tagRect, 15f, 15f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (isSelected) accent else Color.parseColor("#CC0E1520")
+            }
+        )
+        canvas.drawText(tagText, tagRect.left + 13f, tagRect.centerY() + 6f, tagTextPaint)
+
+        // Top-right AKTİF pill when selected
+        if (isSelected) {
+            val badgeText = "✓ AKTİF"
+            val bp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.create(monFont, Typeface.BOLD)
+                textSize = 16f
+                color = Color.parseColor("#081018")
+                textAlign = Paint.Align.CENTER
+            }
+            val bw = bp.measureText(badgeText) + 28f
+            val br = RectF(wf - bw - 20f, 20f, wf - 20f, 52f)
+            canvas.drawRoundRect(br, 16f, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent })
+            canvas.drawText(badgeText, br.centerX(), br.centerY() + 6f, bp)
+        }
+
+        return bitmap
+    }
+
     fun renderRouteBitmap(
         context: Context,
         points: List<RoutePoint>,
@@ -640,7 +794,8 @@ object GaugeBitmapRenderer {
         durationSeconds: Long,
         maxSpeedMps: Float,
         unit: SpeedUnit,
-        isLiveRecording: Boolean = false
+        isLiveRecording: Boolean = false,
+        accentOverride: Int? = null
     ): Bitmap {
         val w = 640
         val h = 480
@@ -650,129 +805,235 @@ object GaugeBitmapRenderer {
         val hf = h.toFloat()
         val monFont = monoFont(context)
         val dispFont = displayFont(context)
+        val accent = accentOverride ?: if (isLiveRecording) Color.parseColor("#FF4D5E") else Color.parseColor("#00D4FF")
 
-        // Background gradient
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, 0f, 0f, hf,
-                Color.parseColor("#0A111B"),
-                Color.parseColor("#050910"),
-                Shader.TileMode.CLAMP
-            )
-        }
         val frame = RectF(4f, 4f, wf - 4f, hf - 4f)
-        canvas.drawRoundRect(frame, 34f, 34f, bgPaint)
+        // Carbon-fiber background with subtle radial ambient glow
+        canvas.drawRoundRect(frame, 36f, 36f, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = carbonShader() })
         canvas.drawRoundRect(
-            frame, 34f, 34f,
+            frame, 36f, 36f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    wf * 0.5f, hf * 0.44f, wf * 0.56f,
+                    intArrayOf(
+                        ColorUtils.setAlphaComponent(accent, 34),
+                        Color.parseColor("#66070B12"),
+                        Color.parseColor("#CC05080D")
+                    ),
+                    floatArrayOf(0f, 0.58f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+        // Metallic gradient frame border
+        canvas.drawRoundRect(
+            frame, 36f, 36f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 3f
-                color = Color.parseColor(if (isLiveRecording) "#FF4D5E" else "#23405A")
+                strokeWidth = 3.5f
+                shader = LinearGradient(
+                    0f, 0f, wf, hf,
+                    ColorUtils.setAlphaComponent(accent, 195),
+                    Color.parseColor("#2A3A4E"),
+                    Shader.TileMode.CLAMP
+                )
             }
         )
 
-        // Radar grid
+        // Subtle tactical dashed radar grid
         val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#182738")
-            strokeWidth = 1.5f
+            color = ColorUtils.setAlphaComponent(Color.parseColor("#3B5570"), 48)
+            strokeWidth = 1.4f
+            pathEffect = DashPathEffect(floatArrayOf(6f, 8f), 0f)
         }
-        var gx = 48f
-        while (gx < wf) {
-            canvas.drawLine(gx, 20f, gx, hf - 90f, gridPaint)
-            gx += 64f
+        var gx = 64f
+        while (gx < wf - 32f) {
+            canvas.drawLine(gx, 66f, gx, hf - 98f, gridPaint)
+            gx += 76f
         }
-        var gy = 48f
-        while (gy < hf - 90f) {
-            canvas.drawLine(20f, gy, wf - 20f, gy, gridPaint)
-            gy += 64f
+        var gy = 76f
+        while (gy < hf - 98f) {
+            canvas.drawLine(28f, gy, wf - 28f, gy, gridPaint)
+            gy += 72f
         }
 
-        // Top badge
+        // Top-left frosted status pill
         val badgeText = if (isLiveRecording) "CANLI ROTA İZİ" else "KAYITLI ROTA"
-        val badgeColor = if (isLiveRecording) Color.parseColor("#FF5C6C") else Color.parseColor("#00D4FF")
         val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(monFont, Typeface.BOLD)
-            textSize = 18f
-            color = badgeColor
+            textSize = 17f
+            color = if (isLiveRecording) Color.parseColor("#FF7A86") else Color.parseColor("#7CEAFF")
+            letterSpacing = 0.05f
         }
-        canvas.drawText(badgeText, 30f, 42f, badgePaint)
+        val pillW = badgePaint.measureText(badgeText) + 46f
+        val statusPill = RectF(24f, 20f, 24f + pillW, 56f)
+        canvas.drawRoundRect(statusPill, 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#CC0E1520") })
+        canvas.drawRoundRect(statusPill, 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f
+            color = ColorUtils.setAlphaComponent(accent, 145)
+        })
+        canvas.drawCircle(statusPill.left + 20f, statusPill.centerY(), 5.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent })
+        canvas.drawText(badgeText, statusPill.left + 34f, statusPill.centerY() + 6f, badgePaint)
 
-        // North marker
+        // Top-right north compass pill
+        val nPill = RectF(wf - 92f, 20f, wf - 24f, 56f)
+        canvas.drawRoundRect(nPill, 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#CC0E1520") })
+        canvas.drawRoundRect(nPill, 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f
+            color = Color.parseColor("#33465E")
+        })
         val nPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(monFont, Typeface.BOLD)
-            textSize = 18f
-            textAlign = Paint.Align.RIGHT
-            color = Color.parseColor("#8FA3BA")
+            textSize = 17f
+            textAlign = Paint.Align.CENTER
+            color = Color.parseColor("#CBD6E6")
         }
-        canvas.drawText("K ▲", wf - 30f, 42f, nPaint)
+        canvas.drawText("K ▲", nPill.centerX(), nPill.centerY() + 6f, nPaint)
 
-        val mapRect = RectF(48f, 64f, wf - 48f, hf - 108f)
+        val mapRect = RectF(52f, 72f, wf - 52f, hf - 114f)
         if (points.size < 2) {
-            // Clean empty state graphic
-            canvas.drawCircle(
-                mapRect.centerX(), mapRect.centerY(), 58f,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE
-                    strokeWidth = 3f
-                    color = Color.parseColor("#2A445E")
-                    pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f)
-                }
-            )
-            canvas.drawCircle(
-                mapRect.centerX(), mapRect.centerY(), 11f,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#00D4FF") }
-            )
+            // Concentric radar rings empty state
+            val cx = mapRect.centerX()
+            val cy = mapRect.centerY() - 10f
+            listOf(96f, 62f).forEachIndexed { idx, rad ->
+                canvas.drawCircle(
+                    cx, cy, rad,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 2.5f
+                        color = ColorUtils.setAlphaComponent(accent, if (idx == 0) 60 else 115)
+                        if (idx == 0) pathEffect = DashPathEffect(floatArrayOf(12f, 9f), 0f)
+                    }
+                )
+            }
+            canvas.drawCircle(cx, cy, 24f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ColorUtils.setAlphaComponent(accent, 45) })
+            canvas.drawCircle(cx, cy, 9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent })
             val emptyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = Typeface.create(dispFont, Typeface.BOLD)
-                textSize = 24f
+                textSize = 23f
                 textAlign = Paint.Align.CENTER
-                color = Color.parseColor("#CBD6E6")
+                color = Color.parseColor("#DCE6F5")
             }
             canvas.drawText(
-                if (isLiveRecording) "Hareket ettikçe yol izi çizilir" else "Bu kayıtta GPS noktası az",
-                mapRect.centerX(),
-                mapRect.centerY() + 94f,
+                if (isLiveRecording) "Hareket ettikçe yol izi çizilir" else "Bu kayıtta yeterli GPS noktası yok",
+                cx,
+                cy + 132f,
                 emptyPaint
             )
         } else {
             drawProjectedRoute(canvas, points, mapRect, maxSpeedMps, strokeWidth = 10f, drawLabels = true)
         }
 
-        // Bottom metrics bar
-        val footer = RectF(24f, hf - 82f, wf - 24f, hf - 20f)
-        canvas.drawRoundRect(footer, 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#B0121B28") })
-        drawFooterStat(canvas, monFont, footer.left + 96f, footer.centerY(), "MESAFE", NavigationHelper.formatDistance(distanceMeters, unit), Color.parseColor("#00D4FF"))
-        drawFooterStat(canvas, monFont, footer.centerX(), footer.centerY(), "SÜRE", NavigationHelper.formatDuration(durationSeconds), Color.parseColor("#F0F5FC"))
+        // Sleek dark-glass bottom telemetry footer bar with dividers
+        val footer = RectF(22f, hf - 88f, wf - 22f, hf - 20f)
+        canvas.drawRoundRect(footer, 22f, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                footer.left, footer.top, footer.left, footer.bottom,
+                Color.parseColor("#E6131C28"),
+                Color.parseColor("#E60B1018"),
+                Shader.TileMode.CLAMP
+            )
+        })
+        canvas.drawRoundRect(footer, 22f, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f
+            color = Color.parseColor("#2B3B50")
+        })
+        val divPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#2B3B50")
+            strokeWidth = 1.5f
+        }
+        val thirdW = footer.width() / 3f
+        canvas.drawLine(footer.left + thirdW, footer.top + 16f, footer.left + thirdW, footer.bottom - 16f, divPaint)
+        canvas.drawLine(footer.left + thirdW * 2f, footer.top + 16f, footer.left + thirdW * 2f, footer.bottom - 16f, divPaint)
+
+        drawFooterStat(canvas, monFont, footer.left + thirdW * 0.5f, footer.centerY(), "MESAFE", NavigationHelper.formatDistance(distanceMeters, unit), Color.parseColor("#00D4FF"))
+        drawFooterStat(canvas, monFont, footer.left + thirdW * 1.5f, footer.centerY(), "SÜRE", NavigationHelper.formatDuration(durationSeconds), Color.parseColor("#F5F8FC"))
         val maxStr = "${NavigationHelper.formatSpeedInt(maxSpeedMps, unit)} ${unit.label}"
-        drawFooterStat(canvas, monFont, footer.right - 96f, footer.centerY(), "MAKS", maxStr, Color.parseColor("#FFB020"))
+        drawFooterStat(canvas, monFont, footer.left + thirdW * 2.5f, footer.centerY(), "EN YÜKSEK", maxStr, Color.parseColor("#FFD026"))
 
         return bitmap
     }
 
-    fun renderRouteThumbnail(points: List<RoutePoint>, accentColor: Int = Color.parseColor("#00D4FF")): Bitmap {
+    fun renderRouteThumbnail(
+        points: List<RoutePoint>,
+        accentColor: Int = Color.parseColor("#00D4FF"),
+        distanceBadge: String? = null
+    ): Bitmap {
         val size = 160
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val f = size.toFloat()
         val rect = RectF(4f, 4f, f - 4f, f - 4f)
-        canvas.drawRoundRect(rect, 30f, 30f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#0F1824") })
-        canvas.drawRoundRect(rect, 30f, 30f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 3f
-            color = ColorUtils.setAlphaComponent(accentColor, 110)
-        })
-        if (points.size >= 2) {
-            drawProjectedRoute(canvas, points, RectF(24f, 24f, f - 24f, f - 24f), points.maxOf { it.speedMps }, strokeWidth = 7f, drawLabels = false)
+
+        // Carbon-fiber squircle with soft corner radial glow
+        canvas.drawRoundRect(rect, 30f, 30f, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = carbonShader() })
+        canvas.drawRoundRect(
+            rect, 30f, 30f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    f * 0.25f, f * 0.2f, f * 0.9f,
+                    intArrayOf(
+                        ColorUtils.setAlphaComponent(accentColor, 48),
+                        Color.TRANSPARENT
+                    ),
+                    null,
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+        canvas.drawRoundRect(
+            rect, 30f, 30f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+                shader = LinearGradient(
+                    0f, 0f, f, f,
+                    ColorUtils.setAlphaComponent(accentColor, 180),
+                    Color.parseColor("#2A394D"),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+
+        val routeBounds = if (!distanceBadge.isNullOrBlank()) {
+            RectF(22f, 20f, f - 22f, f - 46f)
         } else {
-            val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor }
+            RectF(22f, 22f, f - 22f, f - 22f)
+        }
+
+        if (points.size >= 2) {
+            drawProjectedRoute(canvas, points, routeBounds, points.maxOf { it.speedMps }, strokeWidth = 6.5f, drawLabels = false)
+        } else {
             val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ColorUtils.setAlphaComponent(accentColor, 130)
+                color = ColorUtils.setAlphaComponent(accentColor, 165)
                 strokeWidth = 6f
                 strokeCap = Paint.Cap.ROUND
             }
-            canvas.drawLine(38f, 110f, 122f, 52f, line)
-            canvas.drawCircle(38f, 110f, 9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2EE59D") })
-            canvas.drawCircle(122f, 52f, 9f, dot)
+            canvas.drawLine(36f, routeBounds.bottom - 14f, 124f, routeBounds.top + 16f, line)
+            canvas.drawCircle(36f, routeBounds.bottom - 14f, 8.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2EE59D") })
+            canvas.drawCircle(124f, routeBounds.top + 16f, 8.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor })
+        }
+
+        // Overlaid frosted distance badge pill
+        if (!distanceBadge.isNullOrBlank()) {
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                textSize = 18f
+                color = Color.parseColor("#F5F8FC")
+                textAlign = Paint.Align.CENTER
+            }
+            val pw = max(72f, tp.measureText(distanceBadge) + 20f).coerceAtMost(f - 28f)
+            val pill = RectF(f - pw - 14f, f - 40f, f - 14f, f - 12f)
+            canvas.drawRoundRect(pill, 14f, 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E6101722") })
+            canvas.drawRoundRect(pill, 14f, 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.6f
+                color = ColorUtils.setAlphaComponent(accentColor, 160)
+            })
+            canvas.drawText(distanceBadge, pill.centerX(), pill.centerY() + 6.5f, tp)
         }
         return bitmap
     }
@@ -806,23 +1067,34 @@ object GaugeBitmapRenderer {
         fun toX(lng: Double): Float = offsetX + ((lng - minLng) * scale).toFloat()
         fun toY(lat: Double): Float = offsetY + ((maxLat - lat) * scale).toFloat()
 
-        // Outer neon glow path
         val fullPath = Path()
         points.forEachIndexed { idx, p ->
             val x = toX(p.lng)
             val y = toY(p.lat)
             if (idx == 0) fullPath.moveTo(x, y) else fullPath.lineTo(x, y)
         }
-        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            this.strokeWidth = strokeWidth * 2.2f
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            color = Color.parseColor("#3300D4FF")
-        }
-        canvas.drawPath(fullPath, glowPaint)
+        // Soft wide neon halo + focused inner halo
+        canvas.drawPath(
+            fullPath,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                this.strokeWidth = strokeWidth * 2.8f
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                color = Color.parseColor("#2400D4FF")
+            }
+        )
+        canvas.drawPath(
+            fullPath,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                this.strokeWidth = strokeWidth * 1.65f
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                color = Color.parseColor("#4400D4FF")
+            }
+        )
 
-        // Speed-colored route segments
         val segPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             this.strokeWidth = strokeWidth
@@ -837,7 +1109,7 @@ object GaugeBitmapRenderer {
             segPaint.color = when {
                 speedFrac < 0.35f -> Color.parseColor("#2EE59D")
                 speedFrac < 0.70f -> Color.parseColor("#00D4FF")
-                speedFrac < 0.90f -> Color.parseColor("#FFB020")
+                speedFrac < 0.90f -> Color.parseColor("#FFD026")
                 else -> Color.parseColor("#FF4D5E")
             }
             canvas.drawLine(toX(a.lng), toY(a.lat), toX(b.lng), toY(b.lat), segPaint)
@@ -850,21 +1122,37 @@ object GaugeBitmapRenderer {
         val ex = toX(end.lng)
         val ey = toY(end.lat)
 
+        canvas.drawCircle(sx, sy, strokeWidth * 1.9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#3D2EE59D") })
         canvas.drawCircle(sx, sy, strokeWidth * 1.1f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2EE59D") })
         canvas.drawCircle(sx, sy, strokeWidth * 0.45f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
 
+        canvas.drawCircle(ex, ey, strokeWidth * 1.9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#3DFF4D5E") })
         canvas.drawCircle(ex, ey, strokeWidth * 1.15f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF4D5E") })
         canvas.drawCircle(ex, ey, strokeWidth * 0.45f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
 
         if (drawLabels) {
-            val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = Typeface.DEFAULT_BOLD
-                textSize = 15f
-                color = Color.WHITE
-            }
-            canvas.drawText("BAŞ", sx + 14f, sy + 5f, tagPaint)
-            canvas.drawText("SON", ex + 14f, ey + 5f, tagPaint)
+            drawMapTagPill(canvas, sx + 14f, sy - 13f, "BAŞ", Color.parseColor("#2EE59D"))
+            drawMapTagPill(canvas, ex + 14f, ey - 13f, "SON", Color.parseColor("#FF4D5E"))
         }
+    }
+
+    private fun drawMapTagPill(canvas: Canvas, x: Float, y: Float, text: String, accent: Int) {
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            textSize = 14f
+            color = Color.WHITE
+        }
+        val tw = tp.measureText(text)
+        val safeX = x.coerceIn(16f, canvas.width - tw - 30f)
+        val safeY = y.coerceIn(66f, canvas.height - 122f)
+        val pill = RectF(safeX, safeY, safeX + tw + 16f, safeY + 26f)
+        canvas.drawRoundRect(pill, 13f, 13f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#DD0C131E") })
+        canvas.drawRoundRect(pill, 13f, 13f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f
+            color = accent
+        })
+        canvas.drawText(text, pill.left + 8f, pill.centerY() + 5f, tp)
     }
 
     fun renderMenuTileBitmap(
@@ -873,60 +1161,169 @@ object GaugeBitmapRenderer {
         accentHex: String,
         badgeLabel: String? = null
     ): Bitmap {
-        val size = 220
+        val size = 240
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val f = size.toFloat()
         val accent = Color.parseColor(accentHex)
 
         val rect = RectF(10f, 10f, f - 10f, f - 10f)
-        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, 0f, f, f,
-                ColorUtils.setAlphaComponent(accent, 42),
-                Color.parseColor("#0D1520"),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRoundRect(rect, 44f, 44f, bg)
+        val corner = 48f
+
+        // Carbon-fiber base squircle
+        canvas.drawRoundRect(rect, corner, corner, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = carbonShader() })
+
+        // Top-left diagonal ambient accent sheen
         canvas.drawRoundRect(
-            rect, 44f, 44f,
+            rect, corner, corner,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 4f
-                color = ColorUtils.setAlphaComponent(accent, 135)
+                shader = LinearGradient(
+                    0f, 0f, f, f,
+                    intArrayOf(
+                        ColorUtils.setAlphaComponent(accent, 58),
+                        ColorUtils.setAlphaComponent(accent, 14),
+                        Color.parseColor("#8805080E")
+                    ),
+                    floatArrayOf(0f, 0.45f, 1f),
+                    Shader.TileMode.CLAMP
+                )
             }
         )
 
-        // Subtle inner glow circle behind icon
-        canvas.drawCircle(
-            f / 2f, f / 2f, 56f,
+        // Metallic outer gradient bevel border
+        canvas.drawRoundRect(
+            rect, corner, corner,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ColorUtils.setAlphaComponent(accent, 34)
+                style = Paint.Style.STROKE
+                strokeWidth = 4.5f
+                shader = LinearGradient(
+                    0f, 0f, f, f,
+                    ColorUtils.setAlphaComponent(accent, 220),
+                    Color.parseColor("#2A394D"),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+
+        // Subtle inner glass lip
+        val innerRect = RectF(18f, 18f, f - 18f, f - 18f)
+        canvas.drawRoundRect(
+            innerRect, corner - 8f, corner - 8f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.5f
+                color = ColorUtils.setAlphaComponent(Color.WHITE, 26)
+            }
+        )
+
+        // Top-left sleek accent indicator bar
+        canvas.drawRoundRect(
+            RectF(36f, 34f, 68f, 41f),
+            3.5f, 3.5f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
+        )
+
+        // Multi-layer radial halo behind icon
+        val cx = f / 2f
+        val cy = f / 2f + 4f
+        canvas.drawCircle(
+            cx, cy, 78f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    cx, cy, 78f,
+                    intArrayOf(
+                        ColorUtils.setAlphaComponent(accent, 82),
+                        ColorUtils.setAlphaComponent(accent, 20),
+                        Color.TRANSPARENT
+                    ),
+                    floatArrayOf(0f, 0.58f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+        canvas.drawCircle(
+            cx, cy, 52f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+                color = ColorUtils.setAlphaComponent(accent, 110)
             }
         )
 
         val drawable = ContextCompat.getDrawable(context, iconRes)?.mutate()
         if (drawable != null) {
-            drawable.setTint(accent)
-            val iconHalf = 42
-            val c = size / 2
-            drawable.setBounds(c - iconHalf, c - iconHalf, c + iconHalf, c + iconHalf)
+            drawable.setTint(ColorUtils.blendARGB(accent, Color.WHITE, 0.25f))
+            val iconHalf = 40
+            val ix = cx.toInt()
+            val iy = cy.toInt()
+            drawable.setBounds(ix - iconHalf, iy - iconHalf, ix + iconHalf, iy + iconHalf)
             drawable.draw(canvas)
         }
 
         if (!badgeLabel.isNullOrBlank()) {
             val bp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
             val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = Typeface.DEFAULT_BOLD
-                textSize = 20f
+                typeface = Typeface.create(monoFont(context), Typeface.BOLD)
+                textSize = 18f
                 color = Color.parseColor("#081018")
                 textAlign = Paint.Align.CENTER
             }
-            val bw = max(46f, textPaint.measureText(badgeLabel) + 22f)
-            val bRect = RectF(f - bw - 18f, 18f, f - 18f, 52f)
-            canvas.drawRoundRect(bRect, 17f, 17f, bp)
-            canvas.drawText(badgeLabel, bRect.centerX(), bRect.centerY() + 7f, textPaint)
+            val bw = max(48f, textPaint.measureText(badgeLabel) + 24f)
+            val bRect = RectF(f - bw - 22f, 22f, f - 22f, 54f)
+            canvas.drawRoundRect(bRect, 16f, 16f, bp)
+            canvas.drawText(badgeLabel, bRect.centerX(), bRect.centerY() + 6.5f, textPaint)
+        }
+        return bitmap
+    }
+
+    fun renderRowIconBadge(
+        context: Context,
+        @DrawableRes iconRes: Int,
+        accentHex: String
+    ): Bitmap {
+        val size = 160
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val f = size.toFloat()
+        val accent = Color.parseColor(accentHex)
+        val rect = RectF(8f, 8f, f - 8f, f - 8f)
+
+        canvas.drawRoundRect(rect, 34f, 34f, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = carbonShader() })
+        canvas.drawRoundRect(
+            rect, 34f, 34f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    f * 0.5f, f * 0.45f, f * 0.65f,
+                    intArrayOf(
+                        ColorUtils.setAlphaComponent(accent, 62),
+                        Color.TRANSPARENT
+                    ),
+                    null,
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+        canvas.drawRoundRect(
+            rect, 34f, 34f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 3.5f
+                shader = LinearGradient(
+                    0f, 0f, f, f,
+                    ColorUtils.setAlphaComponent(accent, 210),
+                    Color.parseColor("#2A3A4E"),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+
+        val drawable = ContextCompat.getDrawable(context, iconRes)?.mutate()
+        if (drawable != null) {
+            drawable.setTint(ColorUtils.blendARGB(accent, Color.WHITE, 0.2f))
+            val half = 34
+            val c = size / 2
+            drawable.setBounds(c - half, c - half, c + half, c + half)
+            drawable.draw(canvas)
         }
         return bitmap
     }
@@ -936,58 +1333,95 @@ object GaugeBitmapRenderer {
         eventType: DrivingEventType?,
         speedInt: Int,
         unitLabel: String,
-        slopePercent: Float
+        slopePercent: Float,
+        gaugeStyle: GaugeStyle = GaugeStyle.SPORT
     ): Bitmap {
         val size = 500
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val f = size.toFloat()
         val cx = f / 2f
-        val cy = f * 0.44f
+        val cy = f * 0.41f
+        val accent = accentColorFor(gaugeStyle)
+        val accentBright = ColorUtils.blendARGB(accent, Color.WHITE, 0.35f)
+        val accentDeep = ColorUtils.blendARGB(accent, Color.BLACK, 0.45f)
 
-        val rect = RectF(4f, 4f, f - 4f, f - 4f)
+        val rect = RectF(6f, 6f, f - 6f, f - 6f)
+        canvas.drawRoundRect(rect, 44f, 44f, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = carbonShader() })
         canvas.drawRoundRect(
-            rect, 40f, 40f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(0f, 0f, f, f, Color.parseColor("#0B1626"), Color.parseColor("#06090F"), Shader.TileMode.CLAMP)
-            }
-        )
-        canvas.drawRoundRect(
-            rect, 40f, 40f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 3f
-                color = Color.parseColor("#4400D4FF")
-            }
-        )
-
-        // Concentric glowing AI orb rings
-        val radii = listOf(155f, 118f, 82f)
-        val alphas = listOf(22, 40, 72)
-        radii.forEachIndexed { idx, r ->
-            canvas.drawCircle(
-                cx, cy, r,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = ColorUtils.setAlphaComponent(Color.parseColor("#00D4FF"), alphas[idx])
-                }
-            )
-        }
-        canvas.drawCircle(
-            cx, cy, 58f,
+            rect, 44f, 44f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = RadialGradient(
-                    cx, cy, 58f,
-                    intArrayOf(Color.parseColor("#54E6FF"), Color.parseColor("#0082B8")),
-                    null,
+                    cx, cy, f * 0.62f,
+                    intArrayOf(
+                        ColorUtils.setAlphaComponent(accent, 52),
+                        Color.parseColor("#44070B12"),
+                        Color.parseColor("#CC05080D")
+                    ),
+                    floatArrayOf(0f, 0.56f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+        canvas.drawRoundRect(
+            rect, 44f, 44f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 3.5f
+                shader = LinearGradient(
+                    0f, 0f, f, f,
+                    ColorUtils.setAlphaComponent(accent, 210),
+                    Color.parseColor("#2A394D"),
                     Shader.TileMode.CLAMP
                 )
             }
         )
 
-        // Crisp soundwave bars inside the orb
-        val barHeights = listOf(16f, 34f, 48f, 30f, 42f, 20f)
+        // Concentric glowing radar rings themed by active GaugeStyle
+        canvas.drawCircle(
+            cx, cy, 152f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+                color = ColorUtils.setAlphaComponent(accent, 60)
+                pathEffect = DashPathEffect(floatArrayOf(10f, 10f), 0f)
+            }
+        )
+        val radii = listOf(140f, 108f, 78f)
+        val alphas = listOf(22, 42, 78)
+        radii.forEachIndexed { idx, r ->
+            canvas.drawCircle(
+                cx, cy, r,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = ColorUtils.setAlphaComponent(accent, alphas[idx])
+                }
+            )
+        }
+        // Metallic outer orb ring
+        canvas.drawCircle(
+            cx, cy, 64f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 3.5f
+                color = accentBright
+            }
+        )
+        canvas.drawCircle(
+            cx, cy, 58f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    cx, cy - 12f, 64f,
+                    intArrayOf(accentBright, accent, accentDeep),
+                    floatArrayOf(0f, 0.55f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+
+        // Crisp soundwave bars inside orb
+        val barHeights = listOf(16f, 34f, 48f, 28f, 42f, 18f)
         val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+            color = Color.parseColor("#081018")
             strokeWidth = 7f
             strokeCap = Paint.Cap.ROUND
         }
@@ -1003,25 +1437,32 @@ object GaugeBitmapRenderer {
         canvas.drawText(
             title,
             cx,
-            f - 102f,
+            f - 108f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = Typeface.create(disp, Typeface.BOLD)
-                textSize = 30f
+                textSize = 31f
                 textAlign = Paint.Align.CENTER
-                color = Color.parseColor("#F2F6FC")
+                color = Color.parseColor("#F5F8FC")
             }
         )
-        canvas.drawText(
-            "$speedInt $unitLabel  ·  Eğim ${String.format(java.util.Locale.US, "%%%+.1f", slopePercent)}",
-            cx,
-            f - 54f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = Typeface.create(mono, Typeface.BOLD)
-                textSize = 20f
-                textAlign = Paint.Align.CENTER
-                color = Color.parseColor("#00D4FF")
-            }
-        )
+
+        // Frosted telemetry pill at bottom
+        val pillText = "$speedInt $unitLabel  ·  Eğim ${String.format(java.util.Locale.US, "%%%+.1f", slopePercent)}"
+        val pillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create(mono, Typeface.BOLD)
+            textSize = 19f
+            textAlign = Paint.Align.CENTER
+            color = accentBright
+        }
+        val pw = pillTextPaint.measureText(pillText) + 48f
+        val pill = RectF(cx - pw / 2f, f - 78f, cx + pw / 2f, f - 34f)
+        canvas.drawRoundRect(pill, 22f, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#DD0E1520") })
+        canvas.drawRoundRect(pill, 22f, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f
+            color = ColorUtils.setAlphaComponent(accent, 140)
+        })
+        canvas.drawText(pillText, cx, pill.centerY() + 7f, pillTextPaint)
         return bitmap
     }
 }

@@ -70,16 +70,24 @@ class CarSavedPlacesScreen(carContext: CarContext) : Screen(carContext) {
         }
 
         val listBuilder = ItemList.Builder()
-        val starIcon = CarIcon.Builder(
-            IconCompat.createWithResource(carContext, R.drawable.ic_car_saved)
-        ).build()
 
         validShortcuts.forEach { shortcut ->
+            val accentHex = when (shortcut.id) {
+                "home" -> "#FFD026"
+                "work" -> "#00D4FF"
+                "favorite" -> "#C084FC"
+                else -> "#2EE59D"
+            }
+            val badgeIcon = CarIcon.Builder(
+                IconCompat.createWithBitmap(
+                    GaugeBitmapRenderer.renderRowIconBadge(carContext, R.drawable.ic_car_saved, accentHex)
+                )
+            ).build()
             listBuilder.addItem(
                 Row.Builder()
                     .setTitle(shortcut.label)
                     .addText(shortcut.address)
-                    .setImage(starIcon)
+                    .setImage(badgeIcon, Row.IMAGE_TYPE_LARGE)
                     .setOnClickListener {
                         val launched = NavigationHelper.launchCarNavigation(carContext, shortcut.address)
                         if (!launched) {

@@ -62,12 +62,13 @@ class CarGaugePickerScreen(carContext: CarContext) : Screen(carContext) {
 
         GaugeStyle.entries.forEach { style ->
             val isSelected = settings.gaugeStyle == style
-            val previewBmp = GaugeBitmapRenderer.renderCockpitGaugeBitmap(
+            val previewBmp = GaugeBitmapRenderer.renderGaugeSelectionCard(
                 context = carContext,
                 telemetry = sampleTelemetry,
                 style = style,
                 unit = settings.speedUnit,
-                speedLimit = settings.speedLimitValue
+                speedLimit = settings.speedLimitValue,
+                isSelected = isSelected
             )
             listBuilder.addItem(
                 GridItem.Builder()

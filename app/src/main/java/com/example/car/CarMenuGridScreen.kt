@@ -13,7 +13,12 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.example.R
+import com.example.data.AppSettings
+import com.example.data.DriveTelemetry
+import com.example.data.DriveTelemetryRepository
+import com.example.data.SettingsRepository
 import com.example.data.TripHistoryRepository
+import com.example.data.TripState
 import com.example.data.YolKokpitCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +30,12 @@ import kotlinx.coroutines.launch
 class CarMenuGridScreen(carContext: CarContext) : Screen(carContext) {
 
     private val tripRepo = TripHistoryRepository.getInstance(carContext)
+    private val settingsRepo = SettingsRepository.getInstance(carContext)
+    private val telemetryRepo = DriveTelemetryRepository.getInstance(carContext)
+
     private var savedTripsCount = 0
+    private var settings = AppSettings()
+    private var telemetry = DriveTelemetry()
     private var screenScope: CoroutineScope? = null
 
     init {
@@ -37,6 +47,21 @@ class CarMenuGridScreen(carContext: CarContext) : Screen(carContext) {
                     tripRepo.allTrips.collectLatest { list ->
                         if (savedTripsCount != list.size) {
                             savedTripsCount = list.size
+                            invalidate()
+                        }
+                    }
+                }
+                scope.launch {
+                    settingsRepo.settingsFlow.collectLatest { loaded ->
+                        settings = loaded
+                        invalidate()
+                    }
+                }
+                scope.launch {
+                    telemetryRepo.telemetry.collectLatest { latest ->
+                        val stateChanged = telemetry.tripState != latest.tripState
+                        telemetry = latest
+                        if (stateChanged) {
                             invalidate()
                         }
                     }
@@ -58,12 +83,16 @@ class CarMenuGridScreen(carContext: CarContext) : Screen(carContext) {
             return CarIcon.Builder(IconCompat.createWithBitmap(bmp)).build()
         }
 
+        val isRecording = telemetry.tripState == TripState.RUNNING
+        val isPaused = telemetry.tripState == TripState.PAUSED
+        val savedPlacesCount = settings.allShortcuts.count { it.address.isNotBlank() }
+
         // 1. Gauge Style Picker
         gridBuilder.addItem(
             GridItem.Builder()
                 .setTitle("Kadran Stili")
-                .setText("4 farklı tema")
-                .setImage(tileIcon(R.drawable.ic_car_gauge, "#00D4FF"), GridItem.IMAGE_TYPE_LARGE)
+                .setText("Aktif: ${settings.gaugeStyle.displayName}")
+                .setImage(tileIcon(R.drawable.ic_car_gauge, "#FFD026"), GridItem.IMAGE_TYPE_LARGE)
                 .setOnClickListener {
                     screenManager.push(CarGaugePickerScreen(carContext))
                 }
@@ -71,11 +100,25 @@ class CarMenuGridScreen(carContext: CarContext) : Screen(carContext) {
         )
 
         // 2. Live Route Tracking & Save
+        val recordAccent = if (isRecording) "#FF4D5E" else if (isPaused) "#FFB020" else "#2EE59D"
+        val recordStatus = when {
+            isRecording -> "● Kayıt aktif"
+            isPaused -> "Duraklatıldı"
+            settings.autoRecordOnCarConnect -> "Otomatik kayıt"
+            else -> "Canlı iz & kaydet"
+        }
         gridBuilder.addItem(
             GridItem.Builder()
                 .setTitle("Rota Kaydı")
-                .setText("Canlı iz & kaydet")
-                .setImage(tileIcon(R.drawable.ic_car_dashboard, "#2EE59D"), GridItem.IMAGE_TYPE_LARGE)
+                .setText(recordStatus)
+                .setImage(
+                    tileIcon(
+                        R.drawable.ic_car_dashboard,
+                        recordAccent,
+                        badge = if (isRecording) "CANLI" else null
+                    ),
+                    GridItem.IMAGE_TYPE_LARGE
+                )
                 .setOnClickListener {
                     screenManager.push(CarTripSummaryScreen(carContext))
                 }
@@ -90,7 +133,7 @@ class CarMenuGridScreen(carContext: CarContext) : Screen(carContext) {
                 .setImage(
                     tileIcon(
                         R.drawable.ic_car_history,
-                        "#FFB020",
+                        "#00D4FF",
                         badge = savedTripsCount.takeIf { it > 0 }?.toString()
                     ),
                     GridItem.IMAGE_TYPE_LARGE
@@ -105,7 +148,7 @@ class CarMenuGridScreen(carContext: CarContext) : Screen(carContext) {
         gridBuilder.addItem(
             GridItem.Builder()
                 .setTitle(carContext.getString(R.string.car_cat_assistant))
-                .setText("Esprili yorumlar")
+                .setText(settings.humorLevel.displayName)
                 .setImage(tileIcon(R.drawable.ic_car_assistant, "#C084FC"), GridItem.IMAGE_TYPE_LARGE)
                 .setOnClickListener {
                     screenManager.push(CarAssistantScreen(carContext))
@@ -117,8 +160,15 @@ class CarMenuGridScreen(carContext: CarContext) : Screen(carContext) {
         gridBuilder.addItem(
             GridItem.Builder()
                 .setTitle(carContext.getString(R.string.car_cat_saved))
-                .setText("Ev, İş & Favori")
-                .setImage(tileIcon(R.drawable.ic_car_saved, "#FFD06E"), GridItem.IMAGE_TYPE_LARGE)
+                .setText(if (savedPlacesCount > 0) "$savedPlacesCount adres hazır" else "Ev, İş & Favori")
+                .setImage(
+                    tileIcon(
+                        R.drawable.ic_car_saved,
+                        "#FF9F1C",
+                        badge = savedPlacesCount.takeIf { it > 0 }?.toString()
+                    ),
+                    GridItem.IMAGE_TYPE_LARGE
+                )
                 .setOnClickListener {
                     screenManager.push(CarSavedPlacesScreen(carContext))
                 }
@@ -129,7 +179,7 @@ class CarMenuGridScreen(carContext: CarContext) : Screen(carContext) {
         gridBuilder.addItem(
             GridItem.Builder()
                 .setTitle("Akaryakıt")
-                .setText("İstasyon bul")
+                .setText("En yakın istasyon")
                 .setImage(tileIcon(R.drawable.ic_car_fuel, "#FF6B6B"), GridItem.IMAGE_TYPE_LARGE)
                 .setOnClickListener {
                     val fuelCat = YolKokpitCatalog.categories.first { it.id == "fuel" }

@@ -83,16 +83,21 @@ class CarTripHistoryScreen(carContext: CarContext) : Screen(carContext) {
 
         val unit = settings.speedUnit
         val listBuilder = ItemList.Builder()
+        val accentColor = GaugeBitmapRenderer.accentColorFor(settings.gaugeStyle)
         // Keep safely within typical Android Auto list limit (top 6 recent trips)
         trips.take(6).forEach { trip ->
             val distStr = NavigationHelper.formatDistance(trip.distanceMeters, unit)
             val durStr = NavigationHelper.formatDuration(trip.durationSeconds)
             val maxStr = "${NavigationHelper.formatSpeedInt(trip.maxSpeedMps, unit)} ${unit.label}"
-            val thumb = GaugeBitmapRenderer.renderRouteThumbnail(trip.decodePoints())
+            val thumb = GaugeBitmapRenderer.renderRouteThumbnail(
+                points = trip.decodePoints(),
+                accentColor = accentColor,
+                distanceBadge = distStr
+            )
             listBuilder.addItem(
                 Row.Builder()
                     .setTitle(trip.title)
-                    .addText("$distStr · $durStr · Maks: $maxStr")
+                    .addText("$durStr · Maks $maxStr · ${trip.routePointsCount} nokta")
                     .setImage(
                         CarIcon.Builder(IconCompat.createWithBitmap(thumb)).build(),
                         Row.IMAGE_TYPE_LARGE

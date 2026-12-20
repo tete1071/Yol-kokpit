@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -72,14 +73,25 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
     private val orientationAngles = FloatArray(3)
     private var smoothedCompass: Float? = null
 
+    private val settingsRepo by lazy { SettingsRepository.getInstance(appContext) }
     private var carConnection: CarConnection? = null
     private val carConnectionObserver = Observer<Int> { state ->
+        val previous = _telemetry.value.carConnectionStatus
         val mapped = when (state) {
             CarConnection.CONNECTION_TYPE_PROJECTION -> CarConnectionStatus.ANDROID_AUTO_PROJECTION
             CarConnection.CONNECTION_TYPE_NATIVE -> CarConnectionStatus.AUTOMOTIVE_OS
             else -> CarConnectionStatus.NOT_CONNECTED
         }
         _telemetry.update { it.copy(carConnectionStatus = mapped) }
+        if (previous == CarConnectionStatus.NOT_CONNECTED && mapped != CarConnectionStatus.NOT_CONNECTED) {
+            scope.launch {
+                val enabled = runCatching { settingsRepo.settingsFlow.first().autoRecordOnCarConnect }
+                    .getOrDefault(true)
+                if (enabled) {
+                    startAutoRecordingIfIdle()
+                }
+            }
+        }
     }
 
     private val locationListener = object : LocationListener {
@@ -508,6 +520,14 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
                 stopTimer()
             }
         }
+    }
+
+    fun startAutoRecordingIfIdle(): Boolean {
+        if (_telemetry.value.tripState == TripState.IDLE) {
+            startOrToggleTrip()
+            return true
+        }
+        return false
     }
 
     suspend fun finishAndSaveTrip(gaugeStyle: GaugeStyle, customTitle: String? = null): Long? {

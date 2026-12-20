@@ -3,11 +3,22 @@ package com.example.car
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import androidx.car.app.CarAppService
+import androidx.car.app.CarToast
 import androidx.car.app.R as CarAppR
 import androidx.car.app.Screen
 import androidx.car.app.Session
 import androidx.car.app.SessionInfo
 import androidx.car.app.validation.HostValidator
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import com.example.data.DriveTelemetryRepository
+import com.example.data.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class YolKokpitCarAppService : CarAppService() {
 
@@ -28,7 +39,36 @@ class YolKokpitCarAppService : CarAppService() {
 }
 
 class YolKokpitCarSession : Session() {
+    private val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    init {
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onDestroy(owner: LifecycleOwner) {
+                sessionScope.cancel()
+            }
+        })
+    }
+
     override fun onCreateScreen(intent: Intent): Screen {
+        val telemetryRepo = DriveTelemetryRepository.getInstance(carContext)
+        val settingsRepo = SettingsRepository.getInstance(carContext)
+        telemetryRepo.startTracking()
+
+        sessionScope.launch {
+            val autoStart = runCatching { settingsRepo.settingsFlow.first().autoRecordOnCarConnect }
+                .getOrDefault(true)
+            if (autoStart) {
+                val started = telemetryRepo.startAutoRecordingIfIdle()
+                if (started) {
+                    CarToast.makeText(
+                        carContext,
+                        "Yol kaydı otomatik başladı",
+                        CarToast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+
         return CarHomeScreen(carContext)
     }
 }

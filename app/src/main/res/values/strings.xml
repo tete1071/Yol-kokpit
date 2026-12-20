@@ -133,6 +133,8 @@
     <string name="settings_display_section">Görünüm ve Sürüş</string>
     <string name="settings_keep_on_label">Ekranı Açık Tut</string>
     <string name="settings_keep_on_desc">Kokpit ekranındayken telefon ekranı kapanmasın</string>
+    <string name="settings_auto_record_label">Android Auto\'da Otomatik Kayıt</string>
+    <string name="settings_auto_record_desc">Araç ekranına bağlanınca GPS yol kaydını otomatik başlat</string>
     <string name="settings_theme_label">Gündüz Kokpit Modu</string>
     <string name="settings_theme_desc">Parlak güneş ışığı için açık renkli tema kullan</string>
     <string name="settings_permissions_section">İzinler ve Sistem</string>

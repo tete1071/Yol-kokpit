@@ -383,6 +383,7 @@ private fun YolKokpitAppRoot(viewModel: MainViewModel) {
                                 onSpeedLimitChange = viewModel::setSpeedLimit,
                                 onHapticChange = viewModel::setHapticWarningEnabled,
                                 onKeepScreenOnChange = viewModel::setKeepScreenOn,
+                                onAutoRecordChange = viewModel::setAutoRecordOnCarConnect,
                                 onDayModeChange = viewModel::setDayModeEnabled,
                                 onRequestLocationPermission = requestLocationPermissions
                             )
