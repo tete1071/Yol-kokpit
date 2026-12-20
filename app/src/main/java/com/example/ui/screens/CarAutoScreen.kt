@@ -61,6 +61,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.GridView
+import com.example.car.GaugeBitmapRenderer
+import com.example.data.GaugeStyle
 import com.example.R
 import com.example.data.CarConnectionStatus
 import com.example.data.NavigationHelper
@@ -72,6 +77,7 @@ import com.example.ui.theme.LocalCockpitAccents
 import com.example.ui.theme.SoftViolet
 
 private sealed interface PreviewTemplate {
+    data object CockpitPane : PreviewTemplate
     data object GridHome : PreviewTemplate
     data class CategoryList(val category: PoiCategory) : PreviewTemplate
     data object AssistantPane : PreviewTemplate
@@ -84,12 +90,14 @@ fun CarAutoScreen(
     uiState: MainUiState,
     onToggleTrip: () -> Unit,
     onResetTrip: () -> Unit,
+    onGaugeStyleChange: (GaugeStyle) -> Unit,
+    onOpenTripsHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val accents = LocalCockpitAccents.current
     val scrollState = rememberScrollState()
-    var previewScreen by remember { mutableStateOf<PreviewTemplate>(PreviewTemplate.GridHome) }
+    var previewScreen by remember { mutableStateOf<PreviewTemplate>(PreviewTemplate.CockpitPane) }
 
     val connectionStatus = uiState.telemetry.carConnectionStatus
     val isConnected = connectionStatus != CarConnectionStatus.NOT_CONNECTED
@@ -239,9 +247,9 @@ fun CarAutoScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (previewScreen != PreviewTemplate.GridHome) {
+                            if (previewScreen != PreviewTemplate.CockpitPane) {
                                 IconButton(
-                                    onClick = { previewScreen = PreviewTemplate.GridHome },
+                                    onClick = { previewScreen = PreviewTemplate.CockpitPane },
                                     modifier = Modifier.testTag("preview_back_button")
                                 ) {
                                     Icon(
@@ -267,7 +275,8 @@ fun CarAutoScreen(
                             }
 
                             val title = when (val s = previewScreen) {
-                                PreviewTemplate.GridHome -> stringResource(R.string.car_home_title)
+                                PreviewTemplate.CockpitPane -> stringResource(R.string.car_home_title)
+                                PreviewTemplate.GridHome -> "YolKokpit Menü"
                                 is PreviewTemplate.CategoryList -> s.category.title
                                 PreviewTemplate.AssistantPane -> stringResource(R.string.car_cat_assistant)
                                 PreviewTemplate.SavedList -> stringResource(R.string.car_cat_saved)
@@ -280,40 +289,28 @@ fun CarAutoScreen(
                             )
                         }
 
-                        if (previewScreen == PreviewTemplate.GridHome) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Surface(
-                                    onClick = {
-                                        previewScreen = PreviewTemplate.CategoryList(
-                                            YolKokpitCatalog.categories.first { it.id == "service" }
-                                        )
-                                    },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = Color(0xFF1F2733),
-                                    modifier = Modifier.testTag("preview_action_service")
+                        if (previewScreen == PreviewTemplate.CockpitPane) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                IconButton(
+                                    onClick = onOpenTripsHistory,
+                                    modifier = Modifier.testTag("preview_action_history")
                                 ) {
-                                    Text(
-                                        text = "Servis",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = accents.warningAmber,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    Icon(
+                                        imageVector = Icons.Rounded.History,
+                                        contentDescription = "Geçmiş yolculuklar",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
-                                Surface(
-                                    onClick = {
-                                        previewScreen = PreviewTemplate.CategoryList(
-                                            YolKokpitCatalog.categories.first { it.id == "hospital" }
-                                        )
-                                    },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = Color(0xFF1F2733),
-                                    modifier = Modifier.testTag("preview_action_hospital")
+                                IconButton(
+                                    onClick = { previewScreen = PreviewTemplate.GridHome },
+                                    modifier = Modifier.testTag("preview_action_menu")
                                 ) {
-                                    Text(
-                                        text = "Hastane",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = accents.alertRed,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    Icon(
+                                        imageVector = Icons.Rounded.GridView,
+                                        contentDescription = "Menü",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
@@ -322,6 +319,68 @@ fun CarAutoScreen(
 
                     // Body mirroring real Car App Library screens
                     when (val screen = previewScreen) {
+                        PreviewTemplate.CockpitPane -> {
+                            val unit = uiState.settings.speedUnit
+                            val previewTelemetry = remember(uiState.telemetry, uiState.settings.gaugeStyle) {
+                                if (uiState.telemetry.currentSpeedMps > 1f) uiState.telemetry
+                                else uiState.telemetry.copy(currentSpeedMps = 23.5f, slopePercent = 2.4f)
+                            }
+                            val gaugeBmp = remember(previewTelemetry, uiState.settings.gaugeStyle, unit, uiState.settings.speedLimitValue) {
+                                GaugeBitmapRenderer.renderCockpitGaugeBitmap(
+                                    context = context,
+                                    telemetry = previewTelemetry,
+                                    style = uiState.settings.gaugeStyle,
+                                    unit = unit,
+                                    speedLimit = uiState.settings.speedLimitValue
+                                ).asImageBitmap()
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1.1f),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "${NavigationHelper.formatSpeedInt(previewTelemetry.currentSpeedMps, unit)} ${unit.label} · ${uiState.settings.gaugeStyle.displayName}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = "${NavigationHelper.formatDistance(uiState.telemetry.distanceMeters, unit)} · ${NavigationHelper.formatDuration(uiState.telemetry.elapsedSeconds)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFF94A3B8)
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Button(
+                                            onClick = onToggleTrip,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                if (uiState.telemetry.tripState == TripState.RUNNING) "Duraklat" else "Başlat",
+                                                maxLines = 1
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onGaugeStyleChange(uiState.settings.gaugeStyle.next()) },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Kadran", color = Color.White, maxLines = 1)
+                                        }
+                                    }
+                                }
+                                Image(
+                                    bitmap = gaugeBmp,
+                                    contentDescription = "Android Auto canlı kadran önizlemesi",
+                                    modifier = Modifier
+                                        .size(136.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                )
+                            }
+                        }
+
                         PreviewTemplate.GridHome -> {
                             val tiles = listOf(
                                 Triple("Akaryakıt", Icons.Rounded.LocalGasStation, accents.warningAmber) to {

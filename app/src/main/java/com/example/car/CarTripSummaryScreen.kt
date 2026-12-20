@@ -1,13 +1,16 @@
 package com.example.car
 
 import androidx.car.app.CarContext
+import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.CarColor
+import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Pane
 import androidx.car.app.model.PaneTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
+import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.example.R
@@ -47,11 +50,11 @@ class CarTripSummaryScreen(carContext: CarContext) : Screen(carContext) {
                 scope.launch {
                     settingsRepo.settingsFlow.collectLatest { settings = it }
                 }
-                // Safe periodic refresh honoring Android Auto template update discipline
+                // Safe periodic refresh honoring Android Auto template discipline
                 scope.launch {
                     while (isActive) {
                         invalidate()
-                        delay(2000L)
+                        delay(2500L)
                     }
                 }
             }
@@ -70,25 +73,26 @@ class CarTripSummaryScreen(carContext: CarContext) : Screen(carContext) {
         val maxSpeed = "${NavigationHelper.formatSpeedInt(telemetry.maxSpeedMps, unit)} ${unit.label}"
         val distance = NavigationHelper.formatDistance(telemetry.distanceMeters, unit)
         val duration = NavigationHelper.formatDuration(telemetry.elapsedSeconds)
-        val heading = "${telemetry.formattedHeadingCardinal()} (${telemetry.formattedHeadingDegrees()})"
 
-        val toggleLabel = if (telemetry.tripState == TripState.RUNNING) {
-            carContext.getString(R.string.car_action_pause)
-        } else {
-            carContext.getString(R.string.car_action_start)
+        val toggleLabel = when (telemetry.tripState) {
+            TripState.RUNNING -> carContext.getString(R.string.car_action_pause)
+            TripState.PAUSED -> "Devam"
+            TripState.IDLE -> carContext.getString(R.string.car_action_start)
         }
 
-        val pane = Pane.Builder()
+        val hasDataToSave = telemetry.elapsedSeconds > 0L || telemetry.distanceMeters >= 1.0 || telemetry.activeRoutePoints.isNotEmpty()
+
+        val paneBuilder = Pane.Builder()
             .addRow(
                 Row.Builder()
-                    .setTitle("$currentSpeed ${unit.label}")
-                    .addText("Yön: $heading · Ort: $avgSpeed")
+                    .setTitle("$currentSpeed ${unit.label} · $distance")
+                    .addText("Süre: $duration · Ort: $avgSpeed · Maks: $maxSpeed")
                     .build()
             )
             .addRow(
                 Row.Builder()
-                    .setTitle("Mesafe: $distance")
-                    .addText("Süre: $duration · Maks: $maxSpeed")
+                    .setTitle("Rota: ${telemetry.activeRoutePoints.size} GPS noktası")
+                    .addText("Tırmanış: ${telemetry.elevationGainMeters.toInt()} m · Sert Fren: ${telemetry.hardBrakeCount} · Ani Gaz: ${telemetry.hardAccelCount}")
                     .build()
             )
             .addAction(
@@ -103,16 +107,44 @@ class CarTripSummaryScreen(carContext: CarContext) : Screen(carContext) {
             )
             .addAction(
                 Action.Builder()
-                    .setTitle(carContext.getString(R.string.car_action_reset))
+                    .setTitle(if (hasDataToSave) "Kaydet" else carContext.getString(R.string.car_action_reset))
                     .setOnClickListener {
-                        telemetryRepo.resetTrip()
-                        invalidate()
+                        if (hasDataToSave) {
+                            screenScope?.launch {
+                                val savedId = telemetryRepo.finishAndSaveTrip(settings.gaugeStyle)
+                                if (savedId != null) {
+                                    CarToast.makeText(
+                                        carContext,
+                                        "Yolculuk geçmişe kaydedildi!",
+                                        CarToast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                invalidate()
+                            }
+                        } else {
+                            telemetryRepo.resetTrip()
+                            invalidate()
+                        }
                     }
                     .build()
             )
-            .build()
 
-        return PaneTemplate.Builder(pane)
+        if (carContext.carAppApiLevel >= 4) {
+            val routeBmp = GaugeBitmapRenderer.renderRouteBitmap(
+                context = carContext,
+                points = telemetry.activeRoutePoints,
+                distanceMeters = telemetry.distanceMeters,
+                durationSeconds = telemetry.elapsedSeconds,
+                maxSpeedMps = telemetry.maxSpeedMps,
+                unit = unit,
+                isLiveRecording = telemetry.tripState == TripState.RUNNING
+            )
+            paneBuilder.setImage(
+                CarIcon.Builder(IconCompat.createWithBitmap(routeBmp)).build()
+            )
+        }
+
+        return PaneTemplate.Builder(paneBuilder.build())
             .setTitle(carContext.getString(R.string.car_trip_title))
             .setHeaderAction(Action.BACK)
             .build()

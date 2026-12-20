@@ -50,6 +50,7 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
     val latestAssistantMessage: StateFlow<CoPilotMessage?> = _latestAssistantMessage.asStateFlow()
 
     private var lastFixLocation: Location? = null
+    private var lastRoutePointLocation: Location? = null
     private var slopeAnchorLocation: Location? = null
     private var lastSpeedMps: Float = 0f
     private var lastSpeedTimeMs: Long = 0L
@@ -57,6 +58,8 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
     private val stopTimestamps = ArrayDeque<Long>()
     private val eventCooldowns = mutableMapOf<DrivingEventType, Long>()
     private var cruisingStartTimeMs: Long = 0L
+    private val routeBuffer = ArrayList<RoutePoint>()
+    private val tripHistoryRepo by lazy { TripHistoryRepository.getInstance(appContext) }
 
     private var locationActive = false
     private var sensorsActive = false
@@ -326,6 +329,12 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
         var updatedSlope = current.slopePercent
         var updatedAccel = current.accelerationMps2
 
+        var updatedHardAccel = current.hardAccelCount
+        var updatedHardBrake = current.hardBrakeCount
+        var updatedElevationGain = current.elevationGainMeters
+        var updatedMaxSlope = current.maxSlopePercent
+        var updatedRoutePoints = current.activeRoutePoints
+
         // Acceleration / braking detection from GPS speed derivative
         if (lastSpeedTimeMs > 0L) {
             val dtSec = (nowMs - lastSpeedTimeMs) / 1000f
@@ -333,8 +342,10 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
                 val rawAccel = (speedMps - lastSpeedMps) / dtSec
                 updatedAccel = rawAccel
                 if (rawAccel >= HARD_ACCEL_THRESHOLD_MPS2 && speedMps >= 4.0f) {
+                    if (current.tripState == TripState.RUNNING) updatedHardAccel++
                     emitAutoEventWithCooldown(DrivingEventType.HARD_ACCELERATION, 25_000L)
                 } else if (rawAccel <= HARD_BRAKE_THRESHOLD_MPS2 && lastSpeedMps >= 4.0f) {
+                    if (current.tripState == TripState.RUNNING) updatedHardBrake++
                     emitAutoEventWithCooldown(DrivingEventType.HARD_BRAKING, 25_000L)
                 }
             }
@@ -368,7 +379,7 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
             cruisingStartTimeMs = 0L
         }
 
-        // Distance & max speed
+        // Distance, route breadcrumb recording & max speed
         val prev = lastFixLocation
         if (current.tripState == TripState.RUNNING) {
             if (prev != null && (!location.hasAccuracy() || location.accuracy <= 50f)) {
@@ -376,9 +387,36 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
                 if (delta in 3.0..1500.0) {
                     updatedDistance += delta
                 }
+                if (location.hasAltitude() && prev.hasAltitude()) {
+                    val altDiff = location.altitude - prev.altitude
+                    if (altDiff in 0.8..80.0) {
+                        updatedElevationGain += altDiff
+                    }
+                }
             }
             if (speedMps > updatedMaxSpeed) {
                 updatedMaxSpeed = speedMps
+            }
+            // Record GPS route point if first point or moved >= 8m from last stored point
+            val lastRouteLoc = lastRoutePointLocation
+            val accurate = !location.hasAccuracy() || location.accuracy <= 45f
+            if (accurate && (lastRouteLoc == null || lastRouteLoc.distanceTo(location) >= ROUTE_POINT_MIN_METERS)) {
+                routeBuffer.add(
+                    RoutePoint(
+                        lat = location.latitude,
+                        lng = location.longitude,
+                        speedMps = speedMps,
+                        altitudeM = if (location.hasAltitude()) location.altitude else 0.0,
+                        timestampMs = nowMs
+                    )
+                )
+                lastRoutePointLocation = location
+                if (routeBuffer.size > MAX_IN_MEMORY_ROUTE_POINTS) {
+                    val compacted = RouteCodec.downsample(routeBuffer, maxPoints = MAX_IN_MEMORY_ROUTE_POINTS / 2)
+                    routeBuffer.clear()
+                    routeBuffer.addAll(compacted)
+                }
+                updatedRoutePoints = routeBuffer.toList()
             }
         }
 
@@ -393,6 +431,9 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
                     val altDelta = location.altitude - anchor.altitude
                     val slope = ((altDelta / horizMeters) * 100.0).toFloat().coerceIn(-30f, 30f)
                     updatedSlope = slope
+                    if (current.tripState == TripState.RUNNING && kotlin.math.abs(slope) > kotlin.math.abs(updatedMaxSlope)) {
+                        updatedMaxSlope = slope
+                    }
                     slopeAnchorLocation = location
                     if (slope >= SLOPE_TRIGGER_PERCENT && speedMps >= 2.0f) {
                         emitAutoEventWithCooldown(DrivingEventType.UPHILL_CLIMB, 45_000L)
@@ -420,15 +461,45 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
                 slopePercent = updatedSlope,
                 accelerationMps2 = updatedAccel,
                 recentStopGoCount = stopTimestamps.size,
-                gpsStatus = GpsStatus.ACTIVE
+                gpsStatus = GpsStatus.ACTIVE,
+                activeRoutePoints = updatedRoutePoints,
+                hardAccelCount = updatedHardAccel,
+                hardBrakeCount = updatedHardBrake,
+                elevationGainMeters = updatedElevationGain,
+                maxSlopePercent = updatedMaxSlope
             )
         }
     }
 
     fun startOrToggleTrip() {
-        val state = _telemetry.value.tripState
-        when (state) {
-            TripState.IDLE, TripState.PAUSED -> {
+        val current = _telemetry.value
+        when (current.tripState) {
+            TripState.IDLE -> {
+                val startMs = System.currentTimeMillis()
+                // Seed the first route point immediately if we already have a real GPS fix
+                val seedPoints = if (current.latitude != null && current.longitude != null && routeBuffer.isEmpty()) {
+                    val pt = RoutePoint(
+                        lat = current.latitude,
+                        lng = current.longitude,
+                        speedMps = current.currentSpeedMps,
+                        altitudeM = current.altitudeMeters ?: 0.0,
+                        timestampMs = startMs
+                    )
+                    routeBuffer.add(pt)
+                    routeBuffer.toList()
+                } else {
+                    current.activeRoutePoints
+                }
+                _telemetry.update {
+                    it.copy(
+                        tripState = TripState.RUNNING,
+                        tripStartTimeMs = startMs,
+                        activeRoutePoints = seedPoints
+                    )
+                }
+                startTimerIfNeeded()
+            }
+            TripState.PAUSED -> {
                 _telemetry.update { it.copy(tripState = TripState.RUNNING) }
                 startTimerIfNeeded()
             }
@@ -439,11 +510,27 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
         }
     }
 
+    suspend fun finishAndSaveTrip(gaugeStyle: GaugeStyle, customTitle: String? = null): Long? {
+        val snap = _telemetry.value
+        if (snap.elapsedSeconds <= 0L && snap.distanceMeters < 1.0 && snap.activeRoutePoints.isEmpty()) {
+            return null
+        }
+        val id = tripHistoryRepo.saveRecordedTrip(
+            telemetry = snap,
+            gaugeStyle = gaugeStyle,
+            customTitle = customTitle
+        )
+        resetTrip()
+        return id
+    }
+
     fun resetTrip() {
         stopTimer()
         lastFixLocation = null
+        lastRoutePointLocation = null
         slopeAnchorLocation = null
         stopTimestamps.clear()
+        routeBuffer.clear()
         cruisingStartTimeMs = 0L
         _telemetry.update {
             it.copy(
@@ -453,7 +540,13 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
                 slopePercent = 0f,
                 accelerationMps2 = 0f,
                 recentStopGoCount = 0,
-                tripState = TripState.IDLE
+                tripState = TripState.IDLE,
+                tripStartTimeMs = 0L,
+                activeRoutePoints = emptyList(),
+                hardAccelCount = 0,
+                hardBrakeCount = 0,
+                elevationGainMeters = 0.0,
+                maxSlopePercent = 0f
             )
         }
     }
@@ -483,6 +576,8 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
         private const val SLOPE_MIN_HORIZONTAL_METERS = 25f
         private const val SLOPE_TRIGGER_PERCENT = 4.5f
         private const val STOP_GO_WINDOW_MS = 5 * 60 * 1000L
+        private const val ROUTE_POINT_MIN_METERS = 8f
+        private const val MAX_IN_MEMORY_ROUTE_POINTS = 800
 
         @Volatile
         private var INSTANCE: DriveTelemetryRepository? = null

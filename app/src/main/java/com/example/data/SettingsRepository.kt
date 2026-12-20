@@ -23,6 +23,7 @@ class SettingsRepository private constructor(private val context: Context) {
         val HAPTIC_WARNING = booleanPreferencesKey("haptic_warning")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val DAY_MODE = booleanPreferencesKey("day_mode")
+        val GAUGE_STYLE = stringPreferencesKey("gauge_style")
 
         val DRIVER_NAME = stringPreferencesKey("driver_name")
         val HAS_SEEN_WELCOME = booleanPreferencesKey("has_seen_welcome")
@@ -43,12 +44,15 @@ class SettingsRepository private constructor(private val context: Context) {
         val unit = runCatching { SpeedUnit.valueOf(unitName) }.getOrDefault(SpeedUnit.KMH)
         val humorName = prefs[Keys.HUMOR_LEVEL] ?: HumorLevel.WITTY.name
         val humor = runCatching { HumorLevel.valueOf(humorName) }.getOrDefault(HumorLevel.WITTY)
+        val gaugeName = prefs[Keys.GAUGE_STYLE] ?: GaugeStyle.SPORT.name
+        val gaugeStyle = runCatching { GaugeStyle.valueOf(gaugeName) }.getOrDefault(GaugeStyle.SPORT)
         AppSettings(
             speedUnit = unit,
             speedLimitValue = prefs[Keys.SPEED_LIMIT] ?: 120,
             hapticWarningEnabled = prefs[Keys.HAPTIC_WARNING] ?: true,
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: true,
             dayModeEnabled = prefs[Keys.DAY_MODE] ?: false,
+            gaugeStyle = gaugeStyle,
             driverName = prefs[Keys.DRIVER_NAME] ?: "",
             hasSeenWelcomePrompt = prefs[Keys.HAS_SEEN_WELCOME] ?: false,
             assistantVoiceEnabled = prefs[Keys.ASSISTANT_VOICE] ?: true,
@@ -93,6 +97,10 @@ class SettingsRepository private constructor(private val context: Context) {
 
     suspend fun setDayModeEnabled(enabled: Boolean) {
         context.yokKokpitDataStore.edit { it[Keys.DAY_MODE] = enabled }
+    }
+
+    suspend fun setGaugeStyle(style: GaugeStyle) {
+        context.yokKokpitDataStore.edit { it[Keys.GAUGE_STYLE] = style.name }
     }
 
     suspend fun setDriverName(name: String, markWelcomeSeen: Boolean = true) {

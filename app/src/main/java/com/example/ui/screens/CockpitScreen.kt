@@ -64,6 +64,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.ui.platform.LocalContext
+import com.example.data.GaugeStyle
+import com.example.ui.components.RoutePathCanvas
 import com.example.R
 import com.example.data.CarConnectionStatus
 import com.example.data.GpsStatus
@@ -78,14 +86,18 @@ fun CockpitScreen(
     uiState: MainUiState,
     onRequestLocationPermission: () -> Unit,
     onToggleTrip: () -> Unit,
+    onFinishAndSaveTrip: ((Long?) -> Unit) -> Unit,
     onResetTrip: () -> Unit,
+    onGaugeStyleChange: (GaugeStyle) -> Unit,
     onToggleHud: () -> Unit,
     onExitHud: () -> Unit,
     onOpenCarHub: () -> Unit,
     onOpenAssistant: () -> Unit,
+    onOpenTripsHistory: () -> Unit,
     onSpeakText: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val accents = LocalCockpitAccents.current
     val telemetry = uiState.telemetry
     val settings = uiState.settings
@@ -351,10 +363,50 @@ fun CockpitScreen(
                 speedUnit = unit,
                 speedLimit = settings.speedLimitValue,
                 headingCardinal = telemetry.formattedHeadingCardinal(),
-                headingDegrees = telemetry.formattedHeadingDegrees()
+                headingDegrees = telemetry.formattedHeadingDegrees(),
+                gaugeStyle = settings.gaugeStyle,
+                distanceMeters = telemetry.distanceMeters,
+                accelerationMps2 = telemetry.accelerationMps2
             )
 
             Spacer(modifier = Modifier.height(10.dp))
+
+            // Switchable Gauge Style Selector Pills (synced with Android Auto)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GaugeStyle.entries.forEach { style ->
+                    val selected = settings.gaugeStyle == style
+                    val chipAccent = when (style) {
+                        GaugeStyle.SPORT -> MaterialTheme.colorScheme.primary
+                        GaugeStyle.HUD -> accents.connectedGreen
+                        GaugeStyle.CLASSIC -> accents.warningAmber
+                        GaugeStyle.MINIMAL -> Color(0xFF4EA8FF)
+                    }
+                    Surface(
+                        onClick = { onGaugeStyleChange(style) },
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (selected) chipAccent.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) chipAccent else accents.cardBorder
+                        ),
+                        modifier = Modifier.testTag("gauge_style_${style.name.lowercase()}")
+                    ) {
+                        Text(
+                            text = style.displayName,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) chipAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Permission Callout (only shown if location permission not granted)
             AnimatedVisibility(visible = telemetry.gpsStatus == GpsStatus.NO_PERMISSION) {
@@ -408,9 +460,10 @@ fun CockpitScreen(
             }
 
             // Trip Action Controls
+            val hasRecordedData = telemetry.elapsedSeconds > 0L || telemetry.distanceMeters >= 1.0 || telemetry.activeRoutePoints.isNotEmpty()
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 val isRunning = telemetry.tripState == TripState.RUNNING
                 val primaryText = when (telemetry.tripState) {
@@ -425,9 +478,9 @@ fun CockpitScreen(
                         containerColor = if (isRunning) accents.warningAmber else MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.background
                     ),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                     modifier = Modifier
-                        .weight(1.6f)
+                        .weight(1.4f)
                         .height(52.dp)
                         .testTag("trip_toggle_button")
                 ) {
@@ -436,34 +489,171 @@ fun CockpitScreen(
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = primaryText,
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1
                     )
                 }
 
-                OutlinedButton(
-                    onClick = onResetTrip,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, accents.cardBorder),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                        .testTag("trip_reset_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                if (hasRecordedData) {
+                    Button(
+                        onClick = {
+                            onFinishAndSaveTrip { savedId ->
+                                Toast.makeText(
+                                    context,
+                                    if (savedId != null) "Yolculuk geçmişe kaydedildi!" else "Kaydedilecek yeterli veri yok.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accents.connectedGreen,
+                            contentColor = Color(0xFF06150E)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .height(52.dp)
+                            .testTag("trip_save_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Kaydet",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onResetTrip,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, accents.cardBorder),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .height(52.dp)
+                            .testTag("trip_reset_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.trip_reset),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            // Live Route Breadcrumb Card (appears when recording or paused)
+            AnimatedVisibility(visible = hasRecordedData) {
+                Column(modifier = Modifier.padding(top = 14.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .background(
+                                        if (telemetry.tripState == TripState.RUNNING) accents.alertRed else accents.warningAmber,
+                                        CircleShape
+                                    )
+                            )
+                            Text(
+                                text = if (telemetry.tripState == TripState.RUNNING) "Canlı Yol Kaydı" else "Duraklatılan Rota",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                        Text(
+                            text = "${telemetry.activeRoutePoints.size} GPS noktası",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    RoutePathCanvas(
+                        points = telemetry.activeRoutePoints,
+                        isLiveRecording = telemetry.tripState == TripState.RUNNING,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(142.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.trip_reset),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                }
+            }
+
+            // Past Trips Quick Entry Card
+            Surface(
+                onClick = onOpenTripsHistory,
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, accents.cardBorder),
+                modifier = Modifier
+                    .padding(top = 12.dp)
+                    .fillMaxWidth()
+                    .testTag("cockpit_trips_history_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .background(accents.warningContainer, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.History,
+                            contentDescription = null,
+                            tint = accents.warningAmber,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Geçmiş Yolculuklar",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        val totalDist = uiState.tripsHistory.sumOf { it.distanceMeters }
+                        Text(
+                            text = if (uiState.tripsHistory.isEmpty()) {
+                                "Kaydedilen rotaları ve sürüş özetlerini gör"
+                            } else {
+                                "${uiState.tripsHistory.size} yolculuk · Toplam ${NavigationHelper.formatDistance(totalDist, unit)}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -640,6 +830,9 @@ private fun HudFocusOverlay(
                 speedLimit = uiState.settings.speedLimitValue,
                 headingCardinal = uiState.telemetry.formattedHeadingCardinal(),
                 headingDegrees = uiState.telemetry.formattedHeadingDegrees(),
+                gaugeStyle = uiState.settings.gaugeStyle,
+                distanceMeters = uiState.telemetry.distanceMeters,
+                accelerationMps2 = uiState.telemetry.accelerationMps2,
                 isHudCompact = true
             )
 

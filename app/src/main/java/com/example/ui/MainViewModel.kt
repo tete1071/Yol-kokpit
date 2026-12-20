@@ -11,11 +11,14 @@ import com.example.data.CoPilotMessage
 import com.example.data.DriveTelemetry
 import com.example.data.DriveTelemetryRepository
 import com.example.data.DrivingEventType
+import com.example.data.GaugeStyle
 import com.example.data.HumorLevel
 import com.example.data.NavigationHelper
 import com.example.data.SettingsRepository
 import com.example.data.SpeedUnit
 import com.example.data.TrafficEvaluation
+import com.example.data.TripHistoryRepository
+import com.example.data.db.TripEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -47,13 +50,15 @@ data class MainUiState(
     val settings: AppSettings = AppSettings(),
     val hudModeEnabled: Boolean = false,
     val settingsLoaded: Boolean = false,
-    val assistant: AssistantUiState = AssistantUiState()
+    val assistant: AssistantUiState = AssistantUiState(),
+    val tripsHistory: List<TripEntity> = emptyList()
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val telemetryRepo = DriveTelemetryRepository.getInstance(application)
     private val settingsRepo = SettingsRepository.getInstance(application)
+    private val tripHistoryRepo = TripHistoryRepository.getInstance(application)
     private val aiRepo = CoPilotAiRepository.getInstance()
     private val voiceManager = VoiceAssistantManager(application)
 
@@ -71,14 +76,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         settingsRepo.settingsFlow,
         hudMode,
         settingsLoaded,
-        assistantState
-    ) { telemetry, settings, hud, loaded, assistant ->
+        assistantState,
+        tripHistoryRepo.allTrips
+    ) { args ->
+        val telemetry = args[0] as DriveTelemetry
+        val settings = args[1] as AppSettings
+        val hud = args[2] as Boolean
+        val loaded = args[3] as Boolean
+        val assistant = args[4] as AssistantUiState
+        @Suppress("UNCHECKED_CAST")
+        val trips = args[5] as List<TripEntity>
         MainUiState(
             telemetry = telemetry,
             settings = settings,
             hudModeEnabled = hud,
             settingsLoaded = loaded,
-            assistant = assistant
+            assistant = assistant,
+            tripsHistory = trips
         )
     }.stateIn(
         scope = viewModelScope,
@@ -327,6 +341,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleTrip() {
         telemetryRepo.startOrToggleTrip()
+    }
+
+    fun finishAndSaveTrip(onResult: (Long?) -> Unit = {}) {
+        viewModelScope.launch {
+            val id = telemetryRepo.finishAndSaveTrip(currentSettings.gaugeStyle)
+            onResult(id)
+        }
+    }
+
+    fun renameTrip(id: Long, title: String) {
+        viewModelScope.launch {
+            tripHistoryRepo.renameTrip(id, title)
+        }
+    }
+
+    fun deleteTrip(id: Long) {
+        viewModelScope.launch {
+            tripHistoryRepo.deleteTrip(id)
+        }
+    }
+
+    fun clearAllTrips() {
+        viewModelScope.launch {
+            tripHistoryRepo.clearAllTrips()
+        }
+    }
+
+    fun setGaugeStyle(style: GaugeStyle) {
+        viewModelScope.launch {
+            settingsRepo.setGaugeStyle(style)
+        }
     }
 
     fun resetTrip() {

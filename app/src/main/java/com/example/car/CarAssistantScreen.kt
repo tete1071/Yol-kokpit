@@ -4,10 +4,12 @@ import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.CarColor
+import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Pane
 import androidx.car.app.model.PaneTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
+import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.example.R
@@ -16,6 +18,7 @@ import com.example.data.AppSettings
 import com.example.data.CoPilotMessage
 import com.example.data.DriveTelemetryRepository
 import com.example.data.DrivingEventType
+import com.example.data.NavigationHelper
 import com.example.data.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -111,7 +114,7 @@ class CarAssistantScreen(carContext: CarContext) : Screen(carContext) {
                 .setLoading(true)
                 .build()
         } else {
-            Pane.Builder()
+            val builder = Pane.Builder()
                 .addRow(
                     Row.Builder()
                         .setTitle(titleLine)
@@ -131,7 +134,23 @@ class CarAssistantScreen(carContext: CarContext) : Screen(carContext) {
                         .setOnClickListener { triggerEvent(DrivingEventType.TRAFFIC_CHECK) }
                         .build()
                 )
-                .build()
+
+            if (carContext.carAppApiLevel >= 4) {
+                val telemetry = telemetryRepo.telemetry.value
+                val speedInt = NavigationHelper.formatSpeedInt(telemetry.currentSpeedMps, settings.speedUnit)
+                val orbBmp = GaugeBitmapRenderer.renderAssistantCardBitmap(
+                    context = carContext,
+                    eventType = latestMessage?.eventType,
+                    speedInt = speedInt,
+                    unitLabel = settings.speedUnit.label,
+                    slopePercent = telemetry.slopePercent
+                )
+                builder.setImage(
+                    CarIcon.Builder(IconCompat.createWithBitmap(orbBmp)).build()
+                )
+            }
+
+            builder.build()
         }
 
         return PaneTemplate.Builder(pane)

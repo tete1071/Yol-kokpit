@@ -37,6 +37,71 @@ enum class TripState {
     PAUSED
 }
 
+enum class GaugeStyle(val displayName: String, val subtitle: String) {
+    SPORT("Spor", "İbreli karbon kadran"),
+    HUD("Dijital HUD", "Fütüristik çizgi bar"),
+    CLASSIC("Klasik", "Amber analog kadran"),
+    MINIMAL("Minimal", "Sade modern halka");
+
+    fun next(): GaugeStyle {
+        val all = entries
+        return all[(ordinal + 1) % all.size]
+    }
+}
+
+data class RoutePoint(
+    val lat: Double,
+    val lng: Double,
+    val speedMps: Float = 0f,
+    val altitudeM: Double = 0.0,
+    val timestampMs: Long = 0L
+)
+
+object RouteCodec {
+    fun downsample(points: List<RoutePoint>, maxPoints: Int = 400): List<RoutePoint> {
+        if (points.size <= maxPoints || maxPoints < 2) return points
+        val result = ArrayList<RoutePoint>(maxPoints)
+        val step = (points.size - 1).toDouble() / (maxPoints - 1).toDouble()
+        for (i in 0 until maxPoints) {
+            val idx = (i * step).toInt().coerceIn(0, points.lastIndex)
+            result.add(points[idx])
+        }
+        return result
+    }
+
+    fun encode(points: List<RoutePoint>): String {
+        if (points.isEmpty()) return ""
+        val sb = StringBuilder(points.size * 26)
+        points.forEachIndexed { i, p ->
+            if (i > 0) sb.append(';')
+            sb.append(
+                String.format(
+                    java.util.Locale.US,
+                    "%.5f,%.5f,%.1f,%.0f",
+                    p.lat,
+                    p.lng,
+                    p.speedMps,
+                    p.altitudeM
+                )
+            )
+        }
+        return sb.toString()
+    }
+
+    fun decode(encoded: String): List<RoutePoint> {
+        if (encoded.isBlank()) return emptyList()
+        return encoded.split(';').mapNotNull { chunk ->
+            val parts = chunk.split(',')
+            if (parts.size < 2) return@mapNotNull null
+            val lat = parts[0].toDoubleOrNull() ?: return@mapNotNull null
+            val lng = parts[1].toDoubleOrNull() ?: return@mapNotNull null
+            val speed = parts.getOrNull(2)?.toFloatOrNull() ?: 0f
+            val alt = parts.getOrNull(3)?.toDoubleOrNull() ?: 0.0
+            RoutePoint(lat = lat, lng = lng, speedMps = speed, altitudeM = alt)
+        }
+    }
+}
+
 enum class HumorLevel(val displayName: String, val promptDescription: String) {
     FRIENDLY("Samimi", "Sıcak, neşeli, kibar ve motive edici bir yol arkadaşı gibi konuş."),
     WITTY("Esprili", "Zekice şakalar yapan, tatlı tatlı takılan komik bir co-pilot gibi konuş."),
@@ -93,7 +158,13 @@ data class DriveTelemetry(
     val recentStopGoCount: Int = 0,
     val gpsStatus: GpsStatus = GpsStatus.NO_PERMISSION,
     val tripState: TripState = TripState.IDLE,
-    val carConnectionStatus: CarConnectionStatus = CarConnectionStatus.NOT_CONNECTED
+    val carConnectionStatus: CarConnectionStatus = CarConnectionStatus.NOT_CONNECTED,
+    val tripStartTimeMs: Long = 0L,
+    val activeRoutePoints: List<RoutePoint> = emptyList(),
+    val hardBrakeCount: Int = 0,
+    val hardAccelCount: Int = 0,
+    val elevationGainMeters: Double = 0.0,
+    val maxSlopePercent: Float = 0f
 ) {
     val averageSpeedMps: Double
         get() = if (elapsedSeconds > 0L) distanceMeters / elapsedSeconds.toDouble() else 0.0
@@ -133,6 +204,7 @@ data class AppSettings(
     val hapticWarningEnabled: Boolean = true,
     val keepScreenOn: Boolean = true,
     val dayModeEnabled: Boolean = false,
+    val gaugeStyle: GaugeStyle = GaugeStyle.SPORT,
     val driverName: String = "",
     val hasSeenWelcomePrompt: Boolean = false,
     val assistantVoiceEnabled: Boolean = true,

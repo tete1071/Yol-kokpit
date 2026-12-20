@@ -75,6 +75,7 @@ import com.example.ui.screens.CarAutoScreen
 import com.example.ui.screens.CockpitScreen
 import com.example.ui.screens.PlacesScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.TripsScreen
 import com.example.ui.theme.ObsidianBackground
 import com.example.ui.theme.YolKokpitTheme
 
@@ -84,6 +85,7 @@ private object Routes {
     const val PLACES = "places"
     const val CAR_AUTO = "car_auto"
     const val SETTINGS = "settings"
+    const val TRIPS = "trips"
 }
 
 private data class NavDestination(
@@ -324,11 +326,14 @@ private fun YolKokpitAppRoot(viewModel: MainViewModel) {
                                 uiState = uiState,
                                 onRequestLocationPermission = requestLocationPermissions,
                                 onToggleTrip = viewModel::toggleTrip,
+                                onFinishAndSaveTrip = viewModel::finishAndSaveTrip,
                                 onResetTrip = viewModel::resetTrip,
+                                onGaugeStyleChange = viewModel::setGaugeStyle,
                                 onToggleHud = viewModel::toggleHudMode,
                                 onExitHud = viewModel::exitHudMode,
                                 onOpenCarHub = { navigateTo(Routes.CAR_AUTO) },
                                 onOpenAssistant = { navigateTo(Routes.ASSISTANT) },
+                                onOpenTripsHistory = { navController.navigate(Routes.TRIPS) },
                                 onSpeakText = viewModel::speakText
                             )
                         }
@@ -353,7 +358,18 @@ private fun YolKokpitAppRoot(viewModel: MainViewModel) {
                             CarAutoScreen(
                                 uiState = uiState,
                                 onToggleTrip = viewModel::toggleTrip,
-                                onResetTrip = viewModel::resetTrip
+                                onResetTrip = viewModel::resetTrip,
+                                onGaugeStyleChange = viewModel::setGaugeStyle,
+                                onOpenTripsHistory = { navController.navigate(Routes.TRIPS) }
+                            )
+                        }
+                        composable(Routes.TRIPS) {
+                            TripsScreen(
+                                uiState = uiState,
+                                onBack = { navController.popBackStack() },
+                                onRenameTrip = viewModel::renameTrip,
+                                onDeleteTrip = viewModel::deleteTrip,
+                                onClearAllTrips = viewModel::clearAllTrips
                             )
                         }
                         composable(Routes.SETTINGS) {

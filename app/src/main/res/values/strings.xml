@@ -27,6 +27,7 @@
     <string name="car_action_start">Başlat</string>
     <string name="car_action_pause">Duraklat</string>
     <string name="car_action_reset">Sıfırla</string>
+    <string name="car_action_gauge">Kadran</string>
     <string name="car_action_refresh">Yenile</string>
     <string name="car_no_saved_address">Telefon uygulamasından adres ekleyin</string>
     <string name="car_nav_error">Harita uygulaması bulunamadı</string>
@@ -140,5 +141,5 @@
     <string name="settings_denied">Verilmedi</string>
     <string name="settings_open_app_settings">Sistem Ayarları</string>
     <string name="settings_about_section">Hakkında</string>
-    <string name="settings_version">YolKokpit v1.1 · Car App API 5+ · Yapay Zeka Asistan</string>
+    <string name="settings_version">YolKokpit v2.0 · Değiştirilebilir Kadran · Rota Kaydı</string>
 </resources>
