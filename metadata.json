@@ -1,0 +1,6 @@
+{
+  "name": "YolKokpit",
+  "description": "Android Auto uyumlu canlı hız göstergesi, yol bilgisayarı ve hızlı rota asistanı.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

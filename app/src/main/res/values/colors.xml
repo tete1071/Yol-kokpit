@@ -1,0 +1,9 @@
+<resources>
+    <color name="car_primary">#FF00D4FF</color>
+    <color name="car_primary_dark">#FF0099BB</color>
+    <color name="car_secondary">#FFFFB020</color>
+    <color name="car_secondary_dark">#FFD98A00</color>
+    <color name="obsidian_bg">#FF0A0E14</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

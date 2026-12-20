@@ -1,0 +1,32 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Midnight Carbon & Electric Cyan Cockpit (Dark - Default)
+val ObsidianBackground = Color(0xFF0A0E14)
+val CarbonSurface = Color(0xFF131A24)
+val SlateSurfaceVariant = Color(0xFF1C2634)
+val CockpitBorder = Color(0xFF283548)
+val ElectricCyan = Color(0xFF00D4FF)
+val DeepCyanContainer = Color(0xFF083242)
+val WarmAmber = Color(0xFFFFB020)
+val AmberContainer = Color(0xFF3A2908)
+val EmeraldConnected = Color(0xFF2EE59D)
+val EmeraldContainer = Color(0xFF0D3326)
+val CrimsonAlert = Color(0xFFFF4D5E)
+val CrimsonContainer = Color(0xFF3D1319)
+val SoftViolet = Color(0xFFC084FC)
+val CockpitTextPrimary = Color(0xFFF2F6FC)
+val CockpitTextSecondary = Color(0xFF8FA0B5)
+
+// Arctic Daylight Cockpit (Optional Day Mode)
+val DayBackground = Color(0xFFF2F6FB)
+val DaySurface = Color(0xFFFFFFFF)
+val DaySurfaceVariant = Color(0xFFE4ECF5)
+val DayBorder = Color(0xFFC9D6E5)
+val DayPrimary = Color(0xFF0077A3)
+val DayPrimaryContainer = Color(0xFFD1F0FA)
+val DaySecondary = Color(0xFFB36B00)
+val DaySecondaryContainer = Color(0xFFFFF0D1)
+val DayTextPrimary = Color(0xFF0E1726)
+val DayTextSecondary = Color(0xFF52637A)

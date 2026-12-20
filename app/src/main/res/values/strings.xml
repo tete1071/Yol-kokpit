@@ -1,0 +1,144 @@
+<resources>
+    <string name="app_name">YolKokpit</string>
+    <string name="app_subtitle">Android Auto Sürüş Asistanı</string>
+
+    <!-- Navigation -->
+    <string name="nav_cockpit">Kokpit</string>
+    <string name="nav_assistant">Asistan</string>
+    <string name="nav_places">Rotalar</string>
+    <string name="nav_car_auto">Araç</string>
+    <string name="nav_settings">Ayarlar</string>
+
+    <!-- Car App Service -->
+    <string name="car_home_title">YolKokpit</string>
+    <string name="car_cat_fuel">Akaryakıt</string>
+    <string name="car_cat_ev">Şarj İstasyonu</string>
+    <string name="car_cat_parking">Otopark</string>
+    <string name="car_cat_coffee">Kafe &amp; Mola</string>
+    <string name="car_cat_service">Oto Servis</string>
+    <string name="car_cat_trip">Kokpit Özeti</string>
+    <string name="car_cat_saved">Kayıtlı Rotalar</string>
+    <string name="car_cat_hospital">Hastane</string>
+    <string name="car_cat_assistant">Yol Asistanı</string>
+    <string name="car_trip_title">Canlı Sürüş Özeti</string>
+    <string name="car_assistant_title">Esprili Yol Asistanı</string>
+    <string name="car_action_greet">Selamla</string>
+    <string name="car_action_traffic">Trafik</string>
+    <string name="car_action_start">Başlat</string>
+    <string name="car_action_pause">Duraklat</string>
+    <string name="car_action_reset">Sıfırla</string>
+    <string name="car_action_refresh">Yenile</string>
+    <string name="car_no_saved_address">Telefon uygulamasından adres ekleyin</string>
+    <string name="car_nav_error">Harita uygulaması bulunamadı</string>
+
+    <!-- Cockpit Screen -->
+    <string name="unit_kmh">km/s</string>
+    <string name="unit_mph">mph</string>
+    <string name="unit_km">km</string>
+    <string name="unit_mi">mil</string>
+    <string name="status_auto_connected">Android Auto Bağlı</string>
+    <string name="status_auto_native">Automotive OS</string>
+    <string name="status_auto_disconnected">Araç Bağlı Değil</string>
+    <string name="gps_active">GPS Aktif</string>
+    <string name="gps_searching">GPS Aranıyor</string>
+    <string name="gps_disabled">GPS Kapalı</string>
+    <string name="gps_no_permission">Konum İzni Yok</string>
+    <string name="speed_limit_label">LİMİT</string>
+    <string name="speed_limit_warning">Hız sınırını aştınız!</string>
+    <string name="metric_distance">Mesafe</string>
+    <string name="metric_duration">Süre</string>
+    <string name="metric_avg_speed">Ort. Hız</string>
+    <string name="metric_max_speed">Maks. Hız</string>
+    <string name="metric_altitude">Rakım</string>
+    <string name="metric_heading">Yön</string>
+    <string name="trip_start">Yolculuğu Başlat</string>
+    <string name="trip_pause">Duraklat</string>
+    <string name="trip_resume">Devam Et</string>
+    <string name="trip_reset">Sıfırla</string>
+    <string name="permission_card_title">Canlı GPS Hız Ölçümü</string>
+    <string name="permission_card_desc">Gerçek hız, mesafe, ortalama hız ve Android Auto kokpit verilerini görmek için konum izni gereklidir.</string>
+    <string name="permission_grant_btn">Konum İznini Ver</string>
+    <string name="hud_enter">HUD Modu</string>
+    <string name="hud_exit">Normal Görünüm</string>
+
+    <!-- Assistant & Welcome -->
+    <string name="welcome_title">Hoş Geldin!</string>
+    <string name="welcome_subtitle">Sana adınla seslenebilmem ve yolda keyifli yorumlar yapabilmem için adını yaz.</string>
+    <string name="welcome_name_label">Sürücü Adı</string>
+    <string name="welcome_name_placeholder">Örn. Hakan</string>
+    <string name="welcome_start_btn">Yola Çıkalım</string>
+    <string name="welcome_skip_btn">Şimdilik Geç</string>
+    <string name="assistant_title">Yol Asistanı</string>
+    <string name="assistant_subtitle">Sürüş durumuna göre esprili yol arkadaşı</string>
+    <string name="assistant_greet_btn">Hoş Geldin Söyle</string>
+    <string name="assistant_traffic_title">Anlık Trafik Değerlendirmesi</string>
+    <string name="assistant_traffic_btn">Trafiği Değerlendir</string>
+    <string name="assistant_traffic_hint">GPS hızı, dur-kalk sıklığı ve günün saatine göre değerlendirilir.</string>
+    <string name="assistant_events_title">Sürüş Olayı Yorumları</string>
+    <string name="assistant_events_hint">Gerçek sensörlerle otomatik tetiklenir; hemen denemek için dokun.</string>
+    <string name="assistant_history_title">Son Yorumlar</string>
+    <string name="assistant_empty_history">Henüz yorum yok. Hoş geldin selamı alabilir veya trafiği değerlendirebilirsin.</string>
+    <string name="assistant_voice_speak">Sesli Oku</string>
+    <string name="assistant_voice_stop">Sesi Durdur</string>
+    <string name="assistant_speaking">Konuşuyor...</string>
+    <string name="assistant_thinking">Düşünüyor...</string>
+    <string name="assistant_humor_label">Esprili Üslup</string>
+    <string name="humor_friendly">Samimi</string>
+    <string name="humor_witty">Esprili</string>
+    <string name="humor_master">Usta Şoför</string>
+
+    <!-- Places Screen -->
+    <string name="places_title">Hızlı Rotalar</string>
+    <string name="places_subtitle">Tek dokunuşla navigasyonu başlat</string>
+    <string name="places_saved_header">Kayıtlı Kısayollar</string>
+    <string name="places_categories_header">Yakındaki Noktalar</string>
+    <string name="place_home">Ev</string>
+    <string name="place_work">İş</string>
+    <string name="place_favorite">Favori</string>
+    <string name="place_add_address">Adres eklemek için dokun</string>
+    <string name="place_edit_dialog_title">Kısayolu Düzenle</string>
+    <string name="place_label_field">Etiket</string>
+    <string name="place_address_field">Adres veya Yer Adı</string>
+    <string name="action_save">Kaydet</string>
+    <string name="action_cancel">İptal</string>
+    <string name="action_edit">Düzenle</string>
+    <string name="action_navigate">Git</string>
+    <string name="action_clear">Temizle</string>
+
+    <!-- Android Auto Hub Screen -->
+    <string name="auto_title">Araç Ekranı</string>
+    <string name="auto_subtitle">Android Auto bağlantı ve şablon önizleme</string>
+    <string name="auto_preview_badge">Android Auto Şablon Önizlemesi</string>
+    <string name="auto_preview_hint">Araç baş ünitesinde gösterilen gerçek Car App Library menüleri</string>
+    <string name="auto_setup_title">Bağlantı Rehberi</string>
+    <string name="auto_setup_usb">USB Kablosu: Telefonu aracın veri destekli USB portuna bağlayın; YolKokpit otomatik olarak araç ekranında görünür.</string>
+    <string name="auto_setup_wireless">Kablosuz Android Auto: Bluetooth ve Wi-Fi açıkken aracınızla eşleşin, uygulama listesinde YolKokpit\'i seçin.</string>
+    <string name="auto_setup_dhu">Geliştirici Testi: Desktop Head Unit (DHU) ile doğrudan bu uygulamanın CarAppService çıktısını test edebilirsiniz.</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Ayarlar</string>
+    <string name="settings_assistant_section">Yol Asistanı &amp; Profil</string>
+    <string name="settings_driver_name">Sürücü Adı</string>
+    <string name="settings_driver_name_desc">Asistanın size hitap edeceği isim</string>
+    <string name="settings_voice_label">Sesli Asistan</string>
+    <string name="settings_voice_desc">Hoş geldin ve sürüş yorumlarını Türkçe sesli oku</string>
+    <string name="settings_auto_comment_label">Otomatik Sürüş Yorumları</string>
+    <string name="settings_auto_comment_desc">Yokuş, ani hızlanma ve ani freni algılayıp yorumla</string>
+    <string name="settings_speed_section">Hız ve Uyarılar</string>
+    <string name="settings_unit_label">Hız Birimi</string>
+    <string name="settings_limit_label">Hız Limiti Uyarısı</string>
+    <string name="settings_haptic_label">Titreşimli Hız Uyarısı</string>
+    <string name="settings_haptic_desc">Belirlenen hız limiti aşıldığında kısa titreşim ver</string>
+    <string name="settings_display_section">Görünüm ve Sürüş</string>
+    <string name="settings_keep_on_label">Ekranı Açık Tut</string>
+    <string name="settings_keep_on_desc">Kokpit ekranındayken telefon ekranı kapanmasın</string>
+    <string name="settings_theme_label">Gündüz Kokpit Modu</string>
+    <string name="settings_theme_desc">Parlak güneş ışığı için açık renkli tema kullan</string>
+    <string name="settings_permissions_section">İzinler ve Sistem</string>
+    <string name="settings_location_status">Konum İzni</string>
+    <string name="settings_granted">Verildi</string>
+    <string name="settings_denied">Verilmedi</string>
+    <string name="settings_open_app_settings">Sistem Ayarları</string>
+    <string name="settings_about_section">Hakkında</string>
+    <string name="settings_version">YolKokpit v1.1 · Car App API 5+ · Yapay Zeka Asistan</string>
+</resources>
