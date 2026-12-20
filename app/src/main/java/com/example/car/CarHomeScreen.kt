@@ -83,7 +83,11 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
         val actionStrip = ActionStrip.Builder()
             .addAction(
                 Action.Builder()
-                    .setTitle(carContext.getString(R.string.car_cat_service))
+                    .setIcon(
+                        CarIcon.Builder(
+                            IconCompat.createWithResource(carContext, R.drawable.ic_car_service)
+                        ).build()
+                    )
                     .setOnClickListener {
                         val serviceCat = YolKokpitCatalog.categories.first { it.id == "service" }
                         screenManager.push(CarCategoryListScreen(carContext, serviceCat))
@@ -92,7 +96,11 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
             )
             .addAction(
                 Action.Builder()
-                    .setTitle(carContext.getString(R.string.car_cat_hospital))
+                    .setIcon(
+                        CarIcon.Builder(
+                            IconCompat.createWithResource(carContext, R.drawable.ic_car_hospital)
+                        ).build()
+                    )
                     .setOnClickListener {
                         val hospitalCat = YolKokpitCatalog.categories.first { it.id == "hospital" }
                         screenManager.push(CarCategoryListScreen(carContext, hospitalCat))

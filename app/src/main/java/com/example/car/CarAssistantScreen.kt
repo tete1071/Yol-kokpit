@@ -106,28 +106,33 @@ class CarAssistantScreen(carContext: CarContext) : Screen(carContext) {
             }
         val titleLine = latestMessage?.eventType?.titleTr ?: carContext.getString(R.string.car_assistant_title)
 
-        val pane = Pane.Builder()
-            .setLoading(isLoading)
-            .addRow(
-                Row.Builder()
-                    .setTitle(titleLine)
-                    .addText(currentText)
-                    .build()
-            )
-            .addAction(
-                Action.Builder()
-                    .setTitle(carContext.getString(R.string.car_action_greet))
-                    .setBackgroundColor(CarColor.PRIMARY)
-                    .setOnClickListener { triggerEvent(DrivingEventType.WELCOME) }
-                    .build()
-            )
-            .addAction(
-                Action.Builder()
-                    .setTitle(carContext.getString(R.string.car_action_traffic))
-                    .setOnClickListener { triggerEvent(DrivingEventType.TRAFFIC_CHECK) }
-                    .build()
-            )
-            .build()
+        val pane = if (isLoading) {
+            Pane.Builder()
+                .setLoading(true)
+                .build()
+        } else {
+            Pane.Builder()
+                .addRow(
+                    Row.Builder()
+                        .setTitle(titleLine)
+                        .addText(currentText)
+                        .build()
+                )
+                .addAction(
+                    Action.Builder()
+                        .setTitle(carContext.getString(R.string.car_action_greet))
+                        .setBackgroundColor(CarColor.PRIMARY)
+                        .setOnClickListener { triggerEvent(DrivingEventType.WELCOME) }
+                        .build()
+                )
+                .addAction(
+                    Action.Builder()
+                        .setTitle(carContext.getString(R.string.car_action_traffic))
+                        .setOnClickListener { triggerEvent(DrivingEventType.TRAFFIC_CHECK) }
+                        .build()
+                )
+                .build()
+        }
 
         return PaneTemplate.Builder(pane)
             .setTitle(carContext.getString(R.string.car_cat_assistant))
