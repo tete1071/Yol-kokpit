@@ -1,9 +1,22 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +36,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RocketLaunch
@@ -59,14 +75,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.ai.VoiceChatPhase
+import com.example.ai.VoiceChatUiState
 import com.example.data.CoPilotMessage
 import com.example.data.DrivingEventType
 import com.example.data.HumorLevel
@@ -80,6 +104,11 @@ import java.util.Locale
 @Composable
 fun AssistantScreen(
     uiState: MainUiState,
+    voiceState: VoiceChatUiState,
+    onToggleVoiceChat: () -> Unit,
+    onStartVoiceListening: () -> Unit,
+    onSetContinuousVoice: (Boolean) -> Unit,
+    onClearVoiceChat: () -> Unit,
     onTriggerEvent: (DrivingEventType) -> Unit,
     onEvaluateTraffic: () -> Unit,
     onHumorChange: (HumorLevel) -> Unit,
@@ -89,10 +118,31 @@ fun AssistantScreen(
     modifier: Modifier = Modifier
 ) {
     val accents = LocalCockpitAccents.current
+    val context = LocalContext.current
     val assistant = uiState.assistant
     val settings = uiState.settings
     val scrollState = rememberScrollState()
     var showNameDialog by remember { mutableStateOf(false) }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onStartVoiceListening()
+        }
+    }
+
+    val handleVoiceOrbTap: () -> Unit = {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted || voiceState.phase == VoiceChatPhase.LISTENING || voiceState.phase == VoiceChatPhase.SPEAKING) {
+            onToggleVoiceChat()
+        } else {
+            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
     val displayName = settings.driverName.trim().ifBlank { "Sürücü" }
     val activeText = when {
@@ -166,6 +216,14 @@ fun AssistantScreen(
                     }
                 }
             }
+
+            // Voice-Only Hands-Free Conversation Orb Card (no text input box)
+            VoiceChatOrbCard(
+                voiceState = voiceState,
+                onOrbClick = handleVoiceOrbTap,
+                onSetContinuousVoice = onSetContinuousVoice,
+                onClearConversation = onClearVoiceChat
+            )
 
             // Hero AI Co-Pilot Card
             Surface(
@@ -657,6 +715,232 @@ private fun HistoryMessageCard(
                     modifier = Modifier.size(18.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun VoiceChatOrbCard(
+    voiceState: VoiceChatUiState,
+    onOrbClick: () -> Unit,
+    onSetContinuousVoice: (Boolean) -> Unit,
+    onClearConversation: () -> Unit
+) {
+    val accents = LocalCockpitAccents.current
+    val phase = voiceState.phase
+
+    val orbColor = when (phase) {
+        VoiceChatPhase.LISTENING -> accents.alertRed
+        VoiceChatPhase.THINKING -> accents.warningAmber
+        VoiceChatPhase.SPEAKING -> accents.connectedGreen
+        VoiceChatPhase.ERROR -> accents.alertRed
+        VoiceChatPhase.IDLE -> MaterialTheme.colorScheme.primary
+    }
+
+    val statusTitle = when (phase) {
+        VoiceChatPhase.IDLE -> "Konuşmak için dokun"
+        VoiceChatPhase.LISTENING -> "Dinliyorum…"
+        VoiceChatPhase.THINKING -> "Düşünüyorum…"
+        VoiceChatPhase.SPEAKING -> "Yanıtlıyorum…"
+        VoiceChatPhase.ERROR -> "Tekrar dokunup konuş"
+    }
+
+    val statusSubtitle = when {
+        phase == VoiceChatPhase.ERROR && !voiceState.errorText.isNullOrBlank() -> voiceState.errorText
+        phase == VoiceChatPhase.LISTENING && voiceState.heardText.isNotBlank() -> "\"${voiceState.heardText}\""
+        phase == VoiceChatPhase.THINKING && voiceState.heardText.isNotBlank() -> "\"${voiceState.heardText}\""
+        phase == VoiceChatPhase.SPEAKING && voiceState.lastReply.isNotBlank() -> voiceState.lastReply
+        phase == VoiceChatPhase.IDLE -> "Yazmaya gerek yok · Sadece konuş, sesli yanıtlayayım"
+        else -> "Türkçe sesli sohbet hazır"
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "voice_orb_pulse")
+    val idleBreath by infiniteTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "idle_breath"
+    )
+    val activeActive = phase == VoiceChatPhase.LISTENING || phase == VoiceChatPhase.SPEAKING || phase == VoiceChatPhase.THINKING
+    val targetRmsScale = if (activeActive) {
+        1.08f + (voiceState.rmsLevel.coerceIn(0f, 1f) * 0.32f)
+    } else {
+        1.0f
+    }
+    val outerScale by animateFloatAsState(
+        targetValue = if (activeActive) targetRmsScale else idleBreath,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 260f),
+        label = "rms_scale"
+    )
+    val innerRingScale by animateFloatAsState(
+        targetValue = if (activeActive) 1.04f + (voiceState.rmsLevel.coerceIn(0f, 1f) * 0.18f) else 1.0f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 300f),
+        label = "inner_ring_scale"
+    )
+
+    val orbIcon = when (phase) {
+        VoiceChatPhase.LISTENING -> Icons.Rounded.GraphicEq
+        VoiceChatPhase.SPEAKING -> Icons.Rounded.VolumeUp
+        VoiceChatPhase.THINKING -> Icons.Rounded.AutoAwesome
+        else -> Icons.Rounded.Mic
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("voice_chat_orb_card"),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = if (activeActive) 1.5.dp else 1.dp,
+            color = orbColor.copy(alpha = if (activeActive) 0.7f else 0.42f)
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            orbColor.copy(alpha = if (activeActive) 0.24f else 0.12f),
+                            MaterialTheme.colorScheme.surface
+                        )
+                    )
+                )
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Top bar: label + clear memory action
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(orbColor, CircleShape)
+                    )
+                    Text(
+                        text = "SESLİ SOHBET",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = orbColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                IconButton(
+                    onClick = onClearConversation,
+                    modifier = Modifier.testTag("voice_chat_clear_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Sohbet hafızasını temizle",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            // Concentric Pulsing Microphone Orb
+            Box(
+                modifier = Modifier
+                    .size(136.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(116.dp)
+                        .scale(outerScale)
+                        .background(orbColor.copy(alpha = if (activeActive) 0.20f else 0.08f), CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(96.dp)
+                        .scale(innerRingScale)
+                        .border(1.5.dp, orbColor.copy(alpha = if (activeActive) 0.6f else 0.28f), CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    orbColor,
+                                    orbColor.copy(alpha = 0.78f)
+                                )
+                            )
+                        )
+                        .clickable(onClick = onOrbClick)
+                        .testTag("voice_chat_orb_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (phase == VoiceChatPhase.THINKING) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(34.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = orbIcon,
+                            contentDescription = statusTitle,
+                            tint = Color.White,
+                            modifier = Modifier.size(38.dp)
+                        )
+                    }
+                }
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = statusTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = statusSubtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (phase == VoiceChatPhase.ERROR) accents.alertRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontStyle = if (phase == VoiceChatPhase.LISTENING || phase == VoiceChatPhase.THINKING) FontStyle.Italic else FontStyle.Normal,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            // Hands-free continuous conversation toggle chip
+            FilterChip(
+                selected = voiceState.continuousMode,
+                onClick = { onSetContinuousVoice(!voiceState.continuousMode) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.AllInclusive,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                label = { Text("Sürekli Dinle (Eller Serbest)") },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = orbColor.copy(alpha = 0.22f),
+                    selectedLabelColor = orbColor,
+                    selectedLeadingIconColor = orbColor
+                ),
+                modifier = Modifier.testTag("voice_chat_continuous_chip")
+            )
         }
     }
 }

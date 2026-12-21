@@ -203,7 +203,8 @@ enum class DrivingEventType(val titleTr: String) {
     OVER_SPEED("Hız Limiti"),
     STOP_AND_GO_TRAFFIC("Dur-Kalk Trafik"),
     CRUISING("Akıcı Sürüş"),
-    TRAFFIC_CHECK("Trafik Analizi")
+    TRAFFIC_CHECK("Trafik Analizi"),
+    VOICE_CHAT("Sesli Sohbet")
 }
 
 data class DrivingEvent(

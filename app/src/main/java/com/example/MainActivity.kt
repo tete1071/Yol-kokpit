@@ -347,8 +347,14 @@ private fun YolKokpitAppRoot(viewModel: MainViewModel) {
                             )
                         }
                         composable(Routes.ASSISTANT) {
+                            val voiceState by viewModel.voiceChatState.collectAsStateWithLifecycle()
                             AssistantScreen(
                                 uiState = uiState,
+                                voiceState = voiceState,
+                                onToggleVoiceChat = viewModel::toggleVoiceChat,
+                                onStartVoiceListening = viewModel::startVoiceListening,
+                                onSetContinuousVoice = viewModel::setVoiceContinuousMode,
+                                onClearVoiceChat = viewModel::clearVoiceChat,
                                 onTriggerEvent = { event -> viewModel.requestAssistantCommentary(event, isManualPreview = true) },
                                 onEvaluateTraffic = viewModel::evaluateTrafficNow,
                                 onHumorChange = viewModel::setHumorLevel,

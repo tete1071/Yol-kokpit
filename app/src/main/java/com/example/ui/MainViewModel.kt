@@ -60,7 +60,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepo = SettingsRepository.getInstance(application)
     private val tripHistoryRepo = TripHistoryRepository.getInstance(application)
     private val aiRepo = CoPilotAiRepository.getInstance()
-    private val voiceManager = VoiceAssistantManager(application)
+    private val voiceConversation = com.example.ai.VoiceConversationManager.getInstance(application)
+    private val voiceManager = voiceConversation.ttsManager
 
     private val hudMode = MutableStateFlow(false)
     private val settingsLoaded = MutableStateFlow(false)
@@ -72,6 +73,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var currentSettings = AppSettings()
 
     val autoSavedNotifications = telemetryRepo.autoSavedNotifications
+    val voiceChatState = voiceConversation.state
 
     val uiState: StateFlow<MainUiState> = combine(
         telemetryRepo.telemetry,
@@ -452,10 +454,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun toggleVoiceChat() {
+        voiceConversation.toggleListening()
+    }
+
+    fun startVoiceListening() {
+        voiceConversation.startListening()
+    }
+
+    fun stopVoiceChat() {
+        voiceConversation.stopAll()
+    }
+
+    fun setVoiceContinuousMode(enabled: Boolean) {
+        voiceConversation.setContinuousMode(enabled)
+    }
+
+    fun clearVoiceChat() {
+        voiceConversation.clearConversation()
+    }
+
     fun hasLocationPermission(): Boolean = telemetryRepo.hasLocationPermission()
 
     override fun onCleared() {
-        voiceManager.shutdown()
+        voiceConversation.stopAll()
         telemetryRepo.stopCarConnectionObserver()
         super.onCleared()
     }

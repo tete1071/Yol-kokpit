@@ -184,6 +184,68 @@ class CoPilotAiRepository {
         }
     }
 
+    private val voiceChatHistory = mutableListOf<com.google.firebase.ai.type.Content>()
+
+    fun clearVoiceChatHistory() {
+        voiceChatHistory.clear()
+    }
+
+    /**
+     * Multi-turn voice-to-voice chat turn powered by Firebase AI Logic.
+     * Injects live telemetry context (speed, slope, distance, duration, weather, score)
+     * and returns a short, natural Turkish reply ready for Text-to-Speech.
+     */
+    suspend fun chatVoiceTurn(
+        userSpeech: String,
+        driverName: String,
+        humorLevel: HumorLevel,
+        telemetry: DriveTelemetry,
+        unit: SpeedUnit,
+        speedLimit: Int,
+        onChunk: (String) -> Unit = {}
+    ): String {
+        val cleanSpeech = userSpeech.trim()
+        if (cleanSpeech.isEmpty()) return ""
+
+        val cal = Calendar.getInstance()
+        val timeStr = String.format(java.util.Locale.US, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+        val dayName = turkishDayOfWeek(cal.get(Calendar.DAY_OF_WEEK))
+        val speedInt = NavigationHelper.formatSpeedInt(telemetry.currentSpeedMps, unit)
+        val distStr = NavigationHelper.formatDistance(telemetry.distanceMeters, unit)
+        val durStr = NavigationHelper.formatDurationMinutesTr(telemetry.elapsedSeconds)
+        val weatherInfo = telemetry.weather?.shortLabel() ?: "bilinmiyor"
+        val nameInfo = driverName.trim().ifBlank { "Sürücü" }
+
+        val contextualTurn = """
+        [Canlı araç bağlamı: Sürücü=$nameInfo, Üslup=${humorLevel.displayName}, Gün=$dayName $timeStr, Hız=$speedInt ${unit.label} (Limit $speedLimit), Eğim=${String.format(java.util.Locale.US, "%+.1f%%", telemetry.slopePercent)}, Mesafe=$distStr, Süre=$durStr, Skor=${telemetry.drivingScore}/100, Hava=$weatherInfo]
+        Sürücü sesli olarak şunu söyledi: "$cleanSpeech"
+        Doğal, samimi ve sesli okunmaya uygun kısa Türkçe yanıt ver (en fazla 1-3 cümle, emojisiz, yıldız/markdown kullanmadan).
+        """.trimIndent()
+
+        val historySnapshot = voiceChatHistory.takeLast(10)
+        val replyText = runWithFallback(primaryCommentModel, fallbackCommentModel) { model ->
+            val chat = model.startChat(history = historySnapshot)
+            val accumulated = StringBuilder()
+            chat.sendMessageStream(contextualTurn).collect { chunk ->
+                val delta = chunk.text
+                if (!delta.isNullOrEmpty()) {
+                    accumulated.append(delta)
+                    onChunk(accumulated.toString())
+                }
+            }
+            accumulated.toString().trim()
+        }
+
+        if (replyText.isNotBlank()) {
+            voiceChatHistory.add(content("user") { text(cleanSpeech) })
+            voiceChatHistory.add(content("model") { text(replyText) })
+            while (voiceChatHistory.size > 12) {
+                voiceChatHistory.removeAt(0)
+            }
+        }
+        return replyText
+    }
+
     suspend fun evaluateTraffic(
         driverName: String,
         humorLevel: HumorLevel,
@@ -264,6 +326,7 @@ class CoPilotAiRepository {
             DrivingEventType.STOP_AND_GO_TRAFFIC -> "Araç dur-kalk yoğun trafikte ilerliyor (son pencerede ${telemetry.recentStopGoCount.coerceAtLeast(3)} dur-kalk). Sürücüye sabır ve mizah dolu bir yorum yap."
             DrivingEventType.CRUISING -> "Araç sabit ve akıcı hızda seyrediyor. Keyifli ve tebrik eden esprili bir yorum yap."
             DrivingEventType.TRAFFIC_CHECK -> "Sürücü anlık trafik durumunu sordu. Günün $greetingPeriod saatine ve hızına göre kısa, esprili bir değerlendirme yap."
+            DrivingEventType.VOICE_CHAT -> "Sürücü sesli sohbet başlattı. Kısa, sıcak ve neşeli bir selamla sohbete davet et."
         }
         val modeNote = if (isManualPreview) {
             "Not: Sürücü bu yorumu test etmek için manuel tetikledi; senaryonun içindeymiş gibi doğal tepki ver."

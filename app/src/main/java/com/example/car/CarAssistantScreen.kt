@@ -1,6 +1,7 @@
 package com.example.car
 
 import androidx.car.app.CarContext
+import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.CarColor
@@ -14,6 +15,9 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.example.R
 import com.example.ai.CoPilotAiRepository
+import com.example.ai.VoiceChatPhase
+import com.example.ai.VoiceChatUiState
+import com.example.ai.VoiceConversationManager
 import com.example.data.AppSettings
 import com.example.data.CoPilotMessage
 import com.example.data.DriveTelemetryRepository
@@ -32,9 +36,11 @@ class CarAssistantScreen(carContext: CarContext) : Screen(carContext) {
     private val telemetryRepo = DriveTelemetryRepository.getInstance(carContext)
     private val settingsRepo = SettingsRepository.getInstance(carContext)
     private val aiRepo = CoPilotAiRepository.getInstance()
+    private val voiceManager = VoiceConversationManager.getInstance(carContext)
 
     private var settings = AppSettings()
     private var latestMessage: CoPilotMessage? = null
+    private var voiceState = VoiceChatUiState()
     private var isLoading = false
     private var screenScope: CoroutineScope? = null
 
@@ -52,6 +58,12 @@ class CarAssistantScreen(carContext: CarContext) : Screen(carContext) {
                         invalidate()
                     }
                 }
+                scope.launch {
+                    voiceManager.state.collectLatest { vs ->
+                        voiceState = vs
+                        invalidate()
+                    }
+                }
             }
 
             override fun onStop(owner: LifecycleOwner) {
@@ -59,6 +71,19 @@ class CarAssistantScreen(carContext: CarContext) : Screen(carContext) {
                 screenScope = null
             }
         })
+    }
+
+    private fun triggerVoiceChat() {
+        if (!voiceManager.hasAudioPermission()) {
+            CarToast.makeText(
+                carContext,
+                "Mikrofon iznini telefonda Asistan sekmesinden verin.",
+                CarToast.LENGTH_LONG
+            ).show()
+            return
+        }
+        voiceManager.toggleListening()
+        invalidate()
     }
 
     private fun triggerEvent(type: DrivingEventType) {
@@ -78,12 +103,16 @@ class CarAssistantScreen(carContext: CarContext) : Screen(carContext) {
                     isManualPreview = false,
                     onChunk = { }
                 )
+                val finalReply = reply.ifBlank { "Yola hazırız!" }
                 val msg = CoPilotMessage(
                     id = System.currentTimeMillis(),
                     eventType = type,
-                    text = reply.ifBlank { "Yola hazırız!" }
+                    text = finalReply
                 )
                 telemetryRepo.updateLatestAssistantMessage(msg)
+                if (settings.assistantVoiceEnabled) {
+                    voiceManager.ttsManager.speak(finalReply)
+                }
             } catch (e: Exception) {
                 telemetryRepo.updateLatestAssistantMessage(
                     CoPilotMessage(
@@ -101,15 +130,40 @@ class CarAssistantScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     override fun onGetTemplate(): Template {
-        val currentText = latestMessage?.text
-            ?: if (settings.driverName.isNotBlank()) {
-                "${settings.driverName}, selamlamak veya trafiği değerlendirmek için dokun."
-            } else {
-                "Hoş geldin! Selamlamak veya trafiği değerlendirmek için dokun."
-            }
-        val titleLine = latestMessage?.eventType?.titleTr ?: carContext.getString(R.string.car_assistant_title)
+        val showLoading = isLoading || voiceState.phase == VoiceChatPhase.THINKING
+        val voiceButtonTitle = when (voiceState.phase) {
+            VoiceChatPhase.LISTENING -> "Dinliyorum…"
+            VoiceChatPhase.SPEAKING -> "Durdur"
+            VoiceChatPhase.THINKING -> "Düşünüyor…"
+            else -> "Konuş"
+        }
 
-        val pane = if (isLoading) {
+        val statusTitle = when (voiceState.phase) {
+            VoiceChatPhase.LISTENING -> "Seni dinliyorum…"
+            VoiceChatPhase.THINKING -> "Yanıt hazırlanıyor…"
+            VoiceChatPhase.SPEAKING -> "Sesli Yanıt"
+            VoiceChatPhase.ERROR -> "Sesli Sohbet"
+            VoiceChatPhase.IDLE -> latestMessage?.eventType?.titleTr ?: carContext.getString(R.string.car_assistant_title)
+        }
+
+        val currentText = when {
+            voiceState.phase == VoiceChatPhase.LISTENING && voiceState.heardText.isNotBlank() ->
+                "“${voiceState.heardText}”"
+            voiceState.phase == VoiceChatPhase.LISTENING ->
+                "Doğrudan konuş, Gemini sesli yanıtlayacak."
+            voiceState.phase == VoiceChatPhase.ERROR && !voiceState.errorText.isNullOrBlank() ->
+                voiceState.errorText!!
+            voiceState.lastReply.isNotBlank() ->
+                voiceState.lastReply
+            latestMessage != null ->
+                latestMessage!!.text
+            settings.driverName.isNotBlank() ->
+                "${settings.driverName}, ‘Konuş’ butonuna dokunup sesli sohbet başlat."
+            else ->
+                "‘Konuş’ butonuna dokunup sesli sohbet başlat."
+        }
+
+        val pane = if (showLoading) {
             Pane.Builder()
                 .setLoading(true)
                 .build()
@@ -117,15 +171,22 @@ class CarAssistantScreen(carContext: CarContext) : Screen(carContext) {
             val builder = Pane.Builder()
                 .addRow(
                     Row.Builder()
-                        .setTitle(titleLine)
+                        .setTitle(statusTitle)
                         .addText(currentText)
                         .build()
                 )
                 .addAction(
                     Action.Builder()
-                        .setTitle(carContext.getString(R.string.car_action_greet))
-                        .setBackgroundColor(CarColor.PRIMARY)
-                        .setOnClickListener { triggerEvent(DrivingEventType.WELCOME) }
+                        .setTitle(voiceButtonTitle)
+                        .setIcon(
+                            CarIcon.Builder(
+                                IconCompat.createWithResource(carContext, R.drawable.ic_car_mic)
+                            ).build()
+                        )
+                        .setBackgroundColor(
+                            if (voiceState.phase == VoiceChatPhase.LISTENING) CarColor.RED else CarColor.PRIMARY
+                        )
+                        .setOnClickListener { triggerVoiceChat() }
                         .build()
                 )
                 .addAction(
@@ -140,7 +201,11 @@ class CarAssistantScreen(carContext: CarContext) : Screen(carContext) {
                 val speedInt = NavigationHelper.formatSpeedInt(telemetry.currentSpeedMps, settings.speedUnit)
                 val orbBmp = GaugeBitmapRenderer.renderAssistantCardBitmap(
                     context = carContext,
-                    eventType = latestMessage?.eventType,
+                    eventType = if (voiceState.phase == VoiceChatPhase.LISTENING || voiceState.phase == VoiceChatPhase.SPEAKING) {
+                        DrivingEventType.VOICE_CHAT
+                    } else {
+                        latestMessage?.eventType
+                    },
                     speedInt = speedInt,
                     unitLabel = settings.speedUnit.label,
                     slopePercent = telemetry.slopePercent,
@@ -155,7 +220,7 @@ class CarAssistantScreen(carContext: CarContext) : Screen(carContext) {
         }
 
         return PaneTemplate.Builder(pane)
-            .setTitle(carContext.getString(R.string.car_cat_assistant))
+            .setTitle("Sesli Asistan")
             .setHeaderAction(Action.BACK)
             .build()
     }
