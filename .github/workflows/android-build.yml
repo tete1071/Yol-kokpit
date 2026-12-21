@@ -39,7 +39,12 @@ jobs:
           fi
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "::error::sdkmanager not found at $SDK_DIR"
+            {
+              echo "### Android SDK hatasi"
+              echo '```'
+              echo "sdkmanager bulunamadi: $SDK_DIR"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
 
@@ -47,44 +52,47 @@ jobs:
           yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
           set -o pipefail
 
-          # Refresh cmdline-tools so API 37 packages resolve on older runner images
-          "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "cmdline-tools;latest" || true
-          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
-            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
-          fi
+          SDK_LOG="/tmp/sdkmanager.log"
+          {
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "cmdline-tools;latest" || true
+            if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+              SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+            fi
+            set +o pipefail
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+            set -o pipefail
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" || \
+              "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-37" "build-tools;37.0.0" || true
+          } 2>&1 | tee "$SDK_LOG"
 
-          # Accept any new licenses added after cmdline-tools update
-          set +o pipefail
-          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
-          set -o pipefail
-
-          "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" || \
-            "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-37" "build-tools;37.0.0" || true
-
-          # Bridge android-37 <-> android-37.0 directory naming mismatch on Ubuntu runners
-          LINK_CMD="ln -s"
-          if [ ! -w "$SDK_DIR/platforms" ]; then
-            LINK_CMD="sudo ln -s"
-          fi
-          if [ -d "$SDK_DIR/platforms/android-37.0" ] && [ ! -e "$SDK_DIR/platforms/android-37" ]; then
-            $LINK_CMD "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/platforms/android-37"
-            echo "Linked android-37 -> android-37.0"
-          elif [ -d "$SDK_DIR/platforms/android-37" ] && [ ! -e "$SDK_DIR/platforms/android-37.0" ]; then
-            $LINK_CMD "$SDK_DIR/platforms/android-37" "$SDK_DIR/platforms/android-37.0"
-            echo "Linked android-37.0 -> android-37"
+          if [ -d "$SDK_DIR/platforms" ]; then
+            LINK_CMD="ln -s"
+            if [ ! -w "$SDK_DIR/platforms" ]; then
+              LINK_CMD="sudo ln -s"
+            fi
+            if [ -d "$SDK_DIR/platforms/android-37.0" ] && [ ! -e "$SDK_DIR/platforms/android-37" ]; then
+              $LINK_CMD "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/platforms/android-37"
+            elif [ -d "$SDK_DIR/platforms/android-37" ] && [ ! -e "$SDK_DIR/platforms/android-37.0" ]; then
+              $LINK_CMD "$SDK_DIR/platforms/android-37" "$SDK_DIR/platforms/android-37.0"
+            fi
           fi
 
           echo "=== Installed SDK Platforms ==="
-          ls -la "$SDK_DIR/platforms"
+          ls -la "$SDK_DIR/platforms" || true
           echo "=== Installed Build Tools ==="
-          ls -la "$SDK_DIR/build-tools"
+          ls -la "$SDK_DIR/build-tools" || true
 
-          if [ ! -d "$SDK_DIR/platforms/android-37.0" ] && [ ! -d "$SDK_DIR/platforms/android-37" ]; then
-            echo "::error::Android SDK Platform 37 could not be installed in $SDK_DIR/platforms"
-            exit 1
-          fi
-          if [ ! -d "$SDK_DIR/build-tools/37.0.0" ]; then
-            echo "::error::Android Build-Tools 37.0.0 could not be installed in $SDK_DIR/build-tools"
+          if ( [ ! -d "$SDK_DIR/platforms/android-37.0" ] && [ ! -d "$SDK_DIR/platforms/android-37" ] ) || [ ! -d "$SDK_DIR/build-tools/37.0.0" ]; then
+            {
+              echo "### API 37 kurulumu basarisiz"
+              echo '```'
+              tail -n 40 "$SDK_LOG" || true
+              echo "--- platforms ---"
+              ls -1 "$SDK_DIR/platforms" 2>&1 || true
+              echo "--- build-tools ---"
+              ls -1 "$SDK_DIR/build-tools" 2>&1 || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
 
@@ -96,9 +104,7 @@ jobs:
             if [ -f debug.keystore.base64 ]; then
               tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
               keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey > /dev/null
-              echo "Decoded and verified debug.keystore from debug.keystore.base64"
             else
-              echo "::warning::debug.keystore.base64 not found; generating temporary debug keystore"
               keytool -genkeypair -v \
                 -keystore debug.keystore \
                 -storepass android \
@@ -115,26 +121,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -f app/google-services.json ]; then
-            echo "::warning::app/google-services.json is missing; Firebase Sign-In/Firestore require it at runtime"
-          fi
-          if [ ! -f app/src/main/res/values/firebase_applet_config.xml ]; then
-            echo "::warning::app/src/main/res/values/firebase_applet_config.xml is missing"
-          fi
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+          ls -la gradle/wrapper/ app/
 
       - name: Build Debug APK
         shell: bash
         run: |
-          ./gradlew :app:assembleDebug \
+          set -o pipefail
+          BUILD_LOG="/tmp/gradle-build.log"
+          if ! ./gradlew :app:assembleDebug \
             --no-daemon \
             --no-configuration-cache \
             --stacktrace \
-            -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
+            -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" 2>&1 | tee "$BUILD_LOG"; then
+            {
+              echo "### Gradle Build Hatasi"
+              echo '```'
+              tail -n 60 "$BUILD_LOG" || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v6
