@@ -1,0 +1,171 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidUserConfig(data, userId) {
+      return data.userId == userId &&
+        data.speedUnit in ['KMH', 'MPH'] &&
+        data.speedLimitValue is int && data.speedLimitValue >= 30 && data.speedLimitValue <= 220 &&
+        data.hapticWarningEnabled is bool &&
+        data.keepScreenOn is bool &&
+        data.dayModeEnabled is bool &&
+        data.autoRecordOnCarConnect is bool &&
+        isValidString(data.gaugeStyle, 1, 40) &&
+        isValidString(data.clusterTheme, 1, 40) &&
+        isValidString(data.clusterLayoutMode, 1, 40) &&
+        isValidString(data.driveProfile, 1, 40) &&
+        data.bestZeroToHundredMs is int && data.bestZeroToHundredMs >= 0 && data.bestZeroToHundredMs <= 60000 &&
+        data.allTimeTopSpeedMps is number && data.allTimeTopSpeedMps >= 0 && data.allTimeTopSpeedMps <= 200 &&
+        isValidString(data.driverName, 0, 60) &&
+        data.hasSeenWelcomePrompt is bool &&
+        data.assistantVoiceEnabled is bool &&
+        data.assistantCommentaryEnabled is bool &&
+        isValidString(data.humorLevel, 1, 40) &&
+        isValidString(data.homeLabel, 0, 60) &&
+        isValidString(data.homeAddress, 0, 300) &&
+        isValidString(data.workLabel, 0, 60) &&
+        isValidString(data.workAddress, 0, 300) &&
+        isValidString(data.favLabel, 0, 60) &&
+        isValidString(data.favAddress, 0, 300) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTrip(data, userId) {
+      return data.userId == userId &&
+        isValidString(data.title, 1, 120) &&
+        data.startTimeMs is int && data.startTimeMs > 0 &&
+        data.endTimeMs is int && data.endTimeMs >= data.startTimeMs &&
+        data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 604800 &&
+        data.distanceMeters is number && data.distanceMeters >= 0 && data.distanceMeters <= 10000000 &&
+        data.avgSpeedMps is number && data.avgSpeedMps >= 0 && data.avgSpeedMps <= 200 &&
+        data.maxSpeedMps is number && data.maxSpeedMps >= 0 && data.maxSpeedMps <= 200 &&
+        data.maxSlopePercent is number && data.maxSlopePercent >= -100 && data.maxSlopePercent <= 100 &&
+        data.elevationGainMeters is number && data.elevationGainMeters >= 0 && data.elevationGainMeters <= 50000 &&
+        data.hardBrakeCount is int && data.hardBrakeCount >= 0 && data.hardBrakeCount <= 10000 &&
+        data.hardAccelCount is int && data.hardAccelCount >= 0 && data.hardAccelCount <= 10000 &&
+        data.stopGoCount is int && data.stopGoCount >= 0 && data.stopGoCount <= 10000 &&
+        (!('startLat' in data) || (data.startLat is number && data.startLat >= -90 && data.startLat <= 90)) &&
+        (!('startLng' in data) || (data.startLng is number && data.startLng >= -180 && data.startLng <= 180)) &&
+        (!('endLat' in data) || (data.endLat is number && data.endLat >= -90 && data.endLat <= 90)) &&
+        (!('endLng' in data) || (data.endLng is number && data.endLng >= -180 && data.endLng <= 180)) &&
+        data.routePointsCount is int && data.routePointsCount >= 0 && data.routePointsCount <= 2000 &&
+        isValidString(data.encodedRoute, 0, 200000) &&
+        isValidString(data.gaugeStyleName, 1, 40) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/config/{configId} {
+      allow get: if isOwner(userId) && isValidId(configId) && configId == 'settings';
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(configId) &&
+        configId == 'settings' &&
+        incoming().keys().hasAll([
+          'userId', 'speedUnit', 'speedLimitValue', 'hapticWarningEnabled',
+          'keepScreenOn', 'dayModeEnabled', 'autoRecordOnCarConnect',
+          'gaugeStyle', 'clusterTheme', 'clusterLayoutMode', 'driveProfile',
+          'bestZeroToHundredMs', 'allTimeTopSpeedMps', 'driverName',
+          'hasSeenWelcomePrompt', 'assistantVoiceEnabled', 'assistantCommentaryEnabled',
+          'humorLevel', 'homeLabel', 'homeAddress', 'workLabel', 'workAddress',
+          'favLabel', 'favAddress', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'speedUnit', 'speedLimitValue', 'hapticWarningEnabled',
+          'keepScreenOn', 'dayModeEnabled', 'autoRecordOnCarConnect',
+          'gaugeStyle', 'clusterTheme', 'clusterLayoutMode', 'driveProfile',
+          'bestZeroToHundredMs', 'allTimeTopSpeedMps', 'driverName',
+          'hasSeenWelcomePrompt', 'assistantVoiceEnabled', 'assistantCommentaryEnabled',
+          'humorLevel', 'homeLabel', 'homeAddress', 'workLabel', 'workAddress',
+          'favLabel', 'favAddress', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserConfig(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidUserConfig(incoming(), userId) &&
+        isValidId(configId) &&
+        configId == 'settings' &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'speedUnit', 'speedLimitValue', 'hapticWarningEnabled',
+          'keepScreenOn', 'dayModeEnabled', 'autoRecordOnCarConnect',
+          'gaugeStyle', 'clusterTheme', 'clusterLayoutMode', 'driveProfile',
+          'bestZeroToHundredMs', 'allTimeTopSpeedMps', 'driverName',
+          'hasSeenWelcomePrompt', 'assistantVoiceEnabled', 'assistantCommentaryEnabled',
+          'humorLevel', 'homeLabel', 'homeAddress', 'workLabel', 'workAddress',
+          'favLabel', 'favAddress', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(configId) && configId == 'settings';
+    }
+
+    match /users/{userId}/trips/{tripId} {
+      allow get: if isOwner(userId) && isValidId(tripId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(tripId) &&
+        incoming().keys().hasAll([
+          'userId', 'title', 'startTimeMs', 'endTimeMs', 'durationSeconds',
+          'distanceMeters', 'avgSpeedMps', 'maxSpeedMps', 'maxSlopePercent',
+          'elevationGainMeters', 'hardBrakeCount', 'hardAccelCount', 'stopGoCount',
+          'routePointsCount', 'encodedRoute', 'gaugeStyleName', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'title', 'startTimeMs', 'endTimeMs', 'durationSeconds',
+          'distanceMeters', 'avgSpeedMps', 'maxSpeedMps', 'maxSlopePercent',
+          'elevationGainMeters', 'hardBrakeCount', 'hardAccelCount', 'stopGoCount',
+          'startLat', 'startLng', 'endLat', 'endLng',
+          'routePointsCount', 'encodedRoute', 'gaugeStyleName', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidTrip(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidTrip(incoming(), userId) &&
+        isValidId(tripId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().startTimeMs == existing().startTimeMs &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'endTimeMs', 'durationSeconds',
+          'distanceMeters', 'avgSpeedMps', 'maxSpeedMps', 'maxSlopePercent',
+          'elevationGainMeters', 'hardBrakeCount', 'hardAccelCount', 'stopGoCount',
+          'startLat', 'startLng', 'endLat', 'endLng',
+          'routePointsCount', 'encodedRoute', 'gaugeStyleName', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(tripId);
+    }
+  }
+}

@@ -59,6 +59,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val telemetryRepo = DriveTelemetryRepository.getInstance(application)
     private val settingsRepo = SettingsRepository.getInstance(application)
     private val tripHistoryRepo = TripHistoryRepository.getInstance(application)
+    private val cloudSyncManager = com.example.cloud.CloudSyncManager.getInstance(application)
     private val aiRepo = CoPilotAiRepository.getInstance()
     private val voiceConversation = com.example.ai.VoiceConversationManager.getInstance(application)
     private val voiceManager = voiceConversation.ttsManager
@@ -74,6 +75,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val autoSavedNotifications = telemetryRepo.autoSavedNotifications
     val voiceChatState = voiceConversation.state
+    val cloudSyncState = cloudSyncManager.syncState
 
     val uiState: StateFlow<MainUiState> = combine(
         telemetryRepo.telemetry,
@@ -114,6 +116,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         autoGreetedThisSession = true
                         requestAssistantCommentary(DrivingEventType.WELCOME, isManualPreview = false)
                     }
+                } else {
+                    cloudSyncManager.scheduleSettingsPush(settings)
                 }
             }
         }
@@ -472,6 +476,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearVoiceChat() {
         voiceConversation.clearConversation()
+    }
+
+    fun syncCloudNow() {
+        cloudSyncManager.syncNow()
+    }
+
+    fun setCloudSigningIn(active: Boolean) {
+        cloudSyncManager.setSigningIn(active)
+    }
+
+    fun setCloudAuthError(message: String) {
+        cloudSyncManager.setAuthError(message)
+    }
+
+    suspend fun detachCloudListeners() {
+        cloudSyncManager.detachListeners()
     }
 
     fun hasLocationPermission(): Boolean = telemetryRepo.hasLocationPermission()

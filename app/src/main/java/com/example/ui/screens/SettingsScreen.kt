@@ -18,19 +18,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Brightness5
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -59,16 +65,24 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.cloud.CloudSyncUiState
 import com.example.data.GpsStatus
 import com.example.data.HumorLevel
 import com.example.data.NavigationHelper
 import com.example.data.SpeedUnit
 import com.example.ui.MainUiState
 import com.example.ui.theme.LocalCockpitAccents
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
     uiState: MainUiState,
+    cloudSyncState: CloudSyncUiState,
+    onGoogleSignIn: () -> Unit,
+    onGoogleSignOut: () -> Unit,
+    onSyncCloudNow: () -> Unit,
     onDriverNameChange: (String) -> Unit,
     onAssistantVoiceChange: (Boolean) -> Unit,
     onAssistantCommentaryChange: (Boolean) -> Unit,
@@ -113,6 +127,15 @@ fun SettingsScreen(
                 text = stringResource(R.string.settings_title),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground
+            )
+
+            // Google Account & Automatic Cloud Backup Card
+            SectionLabel("Google Hesabı & Bulut Yedekleme")
+            CloudAccountCard(
+                cloudSyncState = cloudSyncState,
+                onSignIn = onGoogleSignIn,
+                onSignOut = onGoogleSignOut,
+                onSyncNow = onSyncCloudNow
             )
 
             // Assistant & Profile Section
@@ -653,5 +676,163 @@ private fun ToggleRow(
             onCheckedChange = onCheckedChange,
             modifier = Modifier.testTag(testTag)
         )
+    }
+}
+
+@Composable
+private fun CloudAccountCard(
+    cloudSyncState: CloudSyncUiState,
+    onSignIn: () -> Unit,
+    onSignOut: () -> Unit,
+    onSyncNow: () -> Unit
+) {
+    val accents = LocalCockpitAccents.current
+    val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("cloud_account_card"),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (cloudSyncState.isSignedIn) accents.connectedGreen.copy(alpha = 0.55f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = when {
+                        cloudSyncState.isSignedIn && cloudSyncState.errorMessage == null -> Icons.Rounded.CloudDone
+                        cloudSyncState.isSignedIn -> Icons.Rounded.CloudOff
+                        else -> Icons.Rounded.AccountCircle
+                    },
+                    contentDescription = null,
+                    tint = when {
+                        cloudSyncState.isSignedIn && cloudSyncState.errorMessage == null -> accents.connectedGreen
+                        cloudSyncState.isSignedIn -> accents.warningAmber
+                        else -> MaterialTheme.colorScheme.primary
+                    },
+                    modifier = Modifier.size(28.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (cloudSyncState.isSignedIn) {
+                            cloudSyncState.displayName?.takeIf { it.isNotBlank() } ?: "Google Hesabı Bağlı"
+                        } else {
+                            "Ayarlarını & Yolculuklarını Yedekle"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (cloudSyncState.isSignedIn) {
+                            val emailText = cloudSyncState.email.orEmpty()
+                            val syncInfo = when {
+                                cloudSyncState.isSyncing -> "Eşitleniyor…"
+                                cloudSyncState.lastSyncedAtMs > 0L ->
+                                    "Son eşitleme ${timeFormatter.format(Date(cloudSyncState.lastSyncedAtMs))} · ${cloudSyncState.syncedTripCount} yolculuk"
+                                else -> "${cloudSyncState.syncedTripCount} yolculuk bulutta"
+                            }
+                            if (emailText.isNotBlank()) "$emailText\n$syncInfo" else syncInfo
+                        } else {
+                            "Google ile giriş yap; kadran, tema, kısayollar, rekorlar ve geçmiş yolculukların otomatik kaydedilsin."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (!cloudSyncState.errorMessage.isNullOrBlank()) {
+                Text(
+                    text = cloudSyncState.errorMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = accents.alertRed
+                )
+            }
+
+            if (cloudSyncState.isSignedIn) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onSyncNow,
+                        enabled = !cloudSyncState.isSyncing,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("cloud_sync_now_button")
+                    ) {
+                        if (cloudSyncState.isSyncing) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Sync,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Şimdi Eşitle")
+                    }
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("google_sign_out_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Logout,
+                            contentDescription = "Çıkış Yap",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Çıkış")
+                    }
+                }
+            } else {
+                Button(
+                    onClick = onSignIn,
+                    enabled = !cloudSyncState.isSigningIn,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("google_sign_in_button")
+                ) {
+                    if (cloudSyncState.isSigningIn) {
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.AccountCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text("Google ile Giriş Yap")
+                    }
+                }
+            }
+        }
     }
 }

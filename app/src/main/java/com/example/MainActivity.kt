@@ -235,6 +235,18 @@ private fun YolKokpitAppRoot(viewModel: MainViewModel) {
         }
     }
 
+    val startupAuthScope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        val cm = androidx.credentials.CredentialManager.create(context)
+        com.example.cloud.attemptAutoSignIn(
+            context = context,
+            credentialManager = cm,
+            scope = startupAuthScope,
+            onAuthSuccess = { viewModel.syncCloudNow() },
+            onUnauthenticated = {}
+        )
+    }
+
     fun navigateTo(route: String) {
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) {
@@ -392,8 +404,43 @@ private fun YolKokpitAppRoot(viewModel: MainViewModel) {
                             )
                         }
                         composable(Routes.SETTINGS) {
+                            val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
+                            val authScope = androidx.compose.runtime.rememberCoroutineScope()
+                            val credentialManager = remember(context) {
+                                androidx.credentials.CredentialManager.create(context)
+                            }
                             SettingsScreen(
                                 uiState = uiState,
+                                cloudSyncState = cloudSyncState,
+                                onGoogleSignIn = {
+                                    viewModel.setCloudSigningIn(true)
+                                    com.example.cloud.onGoogleSignInClicked(
+                                        context = context,
+                                        credentialManager = credentialManager,
+                                        scope = authScope,
+                                        onAuthSuccess = {
+                                            viewModel.setCloudSigningIn(false)
+                                            Toast.makeText(context, "Google hesabı bağlandı · Yedekleme aktif", Toast.LENGTH_SHORT).show()
+                                        },
+                                        onAuthError = { msg ->
+                                            viewModel.setCloudAuthError(msg)
+                                        },
+                                        onAuthCancelled = {
+                                            viewModel.setCloudSigningIn(false)
+                                        }
+                                    )
+                                },
+                                onGoogleSignOut = {
+                                    com.example.cloud.signOutGoogleAccount(
+                                        credentialManager = credentialManager,
+                                        scope = authScope,
+                                        onBeforeSignOut = { viewModel.detachCloudListeners() },
+                                        onSignOutComplete = {
+                                            Toast.makeText(context, "Google hesabından çıkış yapıldı", Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                },
+                                onSyncCloudNow = viewModel::syncCloudNow,
                                 onDriverNameChange = viewModel::setDriverName,
                                 onAssistantVoiceChange = viewModel::setAssistantVoiceEnabled,
                                 onAssistantCommentaryChange = viewModel::setAssistantCommentaryEnabled,

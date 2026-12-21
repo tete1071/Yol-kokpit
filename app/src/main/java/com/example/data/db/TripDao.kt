@@ -20,6 +20,12 @@ interface TripDao {
     @Query("SELECT * FROM trips ORDER BY startTimeMs DESC LIMIT :limit")
     suspend fun getRecentTrips(limit: Int): List<TripEntity>
 
+    @Query("SELECT * FROM trips ORDER BY startTimeMs DESC")
+    suspend fun getAllTripsOnce(): List<TripEntity>
+
+    @Query("SELECT * FROM trips WHERE startTimeMs = :startTimeMs LIMIT 1")
+    suspend fun findByStartTimeMs(startTimeMs: Long): TripEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTrip(trip: TripEntity): Long
 

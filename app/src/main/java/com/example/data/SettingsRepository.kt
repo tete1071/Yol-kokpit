@@ -153,6 +153,34 @@ class SettingsRepository private constructor(private val context: Context) {
         }
     }
 
+    suspend fun applySyncedSettings(s: AppSettings) {
+        context.yokKokpitDataStore.edit { prefs ->
+            prefs[Keys.SPEED_UNIT] = s.speedUnit.name
+            prefs[Keys.SPEED_LIMIT] = s.speedLimitValue.coerceIn(30, 220)
+            prefs[Keys.HAPTIC_WARNING] = s.hapticWarningEnabled
+            prefs[Keys.KEEP_SCREEN_ON] = s.keepScreenOn
+            prefs[Keys.DAY_MODE] = s.dayModeEnabled
+            prefs[Keys.AUTO_RECORD_ON_CAR_CONNECT] = s.autoRecordOnCarConnect
+            prefs[Keys.GAUGE_STYLE] = s.gaugeStyle.name
+            prefs[Keys.CLUSTER_THEME] = s.clusterTheme.name
+            prefs[Keys.CLUSTER_LAYOUT] = s.clusterLayoutMode.name
+            prefs[Keys.DRIVE_PROFILE] = s.driveProfile.name
+            prefs[Keys.BEST_ZERO_TO_HUNDRED_MS] = s.bestZeroToHundredMs.coerceIn(0L, 60_000L)
+            prefs[Keys.ALL_TIME_TOP_SPEED_MPS] = s.allTimeTopSpeedMps.coerceIn(0f, 200f)
+            prefs[Keys.DRIVER_NAME] = s.driverName.trim()
+            prefs[Keys.HAS_SEEN_WELCOME] = s.hasSeenWelcomePrompt
+            prefs[Keys.ASSISTANT_VOICE] = s.assistantVoiceEnabled
+            prefs[Keys.ASSISTANT_AUTO_COMMENT] = s.assistantCommentaryEnabled
+            prefs[Keys.HUMOR_LEVEL] = s.humorLevel.name
+            prefs[Keys.HOME_LABEL] = s.homeShortcut.label.ifBlank { "Ev" }
+            prefs[Keys.HOME_ADDRESS] = s.homeShortcut.address
+            prefs[Keys.WORK_LABEL] = s.workShortcut.label.ifBlank { "İş" }
+            prefs[Keys.WORK_ADDRESS] = s.workShortcut.address
+            prefs[Keys.FAV_LABEL] = s.favoriteShortcut.label.ifBlank { "Favori" }
+            prefs[Keys.FAV_ADDRESS] = s.favoriteShortcut.address
+        }
+    }
+
     suspend fun updateAllTimeTopSpeedIfHigher(speedMps: Float) {
         if (speedMps < 1f) return
         context.yokKokpitDataStore.edit { prefs ->

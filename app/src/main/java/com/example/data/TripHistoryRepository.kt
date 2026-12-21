@@ -9,13 +9,27 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class TripHistoryRepository private constructor(private val tripDao: TripDao) {
+class TripHistoryRepository private constructor(
+    private val appContext: Context,
+    private val tripDao: TripDao
+) {
 
     val allTrips: Flow<List<TripEntity>> = tripDao.observeAllTrips()
 
     fun observeTrip(id: Long): Flow<TripEntity?> = tripDao.observeTripById(id)
 
     suspend fun getTrip(id: Long): TripEntity? = tripDao.getTripById(id)
+
+    suspend fun getAllTripsOnce(): List<TripEntity> = tripDao.getAllTripsOnce()
+
+    suspend fun syncCloudTrip(cloudTrip: TripEntity) {
+        val existing = tripDao.findByStartTimeMs(cloudTrip.startTimeMs)
+        if (existing == null) {
+            tripDao.insertTrip(cloudTrip.copy(id = 0L))
+        } else if (existing.title != cloudTrip.title && cloudTrip.title.isNotBlank()) {
+            tripDao.renameTrip(existing.id, cloudTrip.title)
+        }
+    }
 
     suspend fun saveRecordedTrip(
         telemetry: DriveTelemetry,
@@ -50,22 +64,43 @@ class TripHistoryRepository private constructor(private val tripDao: TripDao) {
             encodedRoute = RouteCodec.encode(pts),
             gaugeStyleName = gaugeStyle.name
         )
-        return tripDao.insertTrip(entity)
+        val insertedId = tripDao.insertTrip(entity)
+        runCatching {
+            com.example.cloud.CloudSyncManager.getInstance(appContext).pushTripAsync(entity.copy(id = insertedId))
+        }
+        return insertedId
     }
 
     suspend fun renameTrip(id: Long, newTitle: String) {
         val clean = newTitle.trim()
         if (clean.isNotEmpty()) {
+            val existing = tripDao.getTripById(id)
             tripDao.renameTrip(id, clean)
+            if (existing != null) {
+                runCatching {
+                    com.example.cloud.CloudSyncManager.getInstance(appContext)
+                        .renameTripAsync(existing.startTimeMs, clean)
+                }
+            }
         }
     }
 
     suspend fun deleteTrip(id: Long) {
+        val existing = tripDao.getTripById(id)
         tripDao.deleteTripById(id)
+        if (existing != null) {
+            runCatching {
+                com.example.cloud.CloudSyncManager.getInstance(appContext)
+                    .deleteTripAsync(existing.startTimeMs)
+            }
+        }
     }
 
     suspend fun clearAllTrips() {
         tripDao.clearAllTrips()
+        runCatching {
+            com.example.cloud.CloudSyncManager.getInstance(appContext).clearAllTripsAsync()
+        }
     }
 
     private fun buildDefaultTitle(startMs: Long): String {
@@ -86,8 +121,9 @@ class TripHistoryRepository private constructor(private val tripDao: TripDao) {
 
         fun getInstance(context: Context): TripHistoryRepository {
             return INSTANCE ?: synchronized(this) {
-                val db = YolKokpitDatabase.getInstance(context)
-                INSTANCE ?: TripHistoryRepository(db.tripDao()).also { INSTANCE = it }
+                val app = context.applicationContext
+                val db = YolKokpitDatabase.getInstance(app)
+                INSTANCE ?: TripHistoryRepository(app, db.tripDao()).also { INSTANCE = it }
             }
         }
     }
