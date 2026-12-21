@@ -13,42 +13,92 @@ permissions:
 jobs:
   build-debug-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Configure Android SDK and install API 37
+        shell: bash
         run: |
+          set -euo pipefail
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+
           SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
             SDKMANAGER="$(command -v sdkmanager || true)"
           fi
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null || true
-            "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" || \
-            "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-37" "build-tools;37.0.0" || true
-          else
-            echo "Warning: sdkmanager not found; relying on pre-installed SDK at $SDK_DIR"
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found at $SDK_DIR"
+            exit 1
           fi
-          ls -la "$SDK_DIR/platforms" || true
-          ls -la "$SDK_DIR/build-tools" || true
+
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+          set -o pipefail
+
+          # Refresh cmdline-tools so API 37 packages resolve on older runner images
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "cmdline-tools;latest" || true
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          # Accept any new licenses added after cmdline-tools update
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+          set -o pipefail
+
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" || \
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-37" "build-tools;37.0.0" || true
+
+          # Bridge android-37 <-> android-37.0 directory naming mismatch on Ubuntu runners
+          LINK_CMD="ln -s"
+          if [ ! -w "$SDK_DIR/platforms" ]; then
+            LINK_CMD="sudo ln -s"
+          fi
+          if [ -d "$SDK_DIR/platforms/android-37.0" ] && [ ! -e "$SDK_DIR/platforms/android-37" ]; then
+            $LINK_CMD "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/platforms/android-37"
+            echo "Linked android-37 -> android-37.0"
+          elif [ -d "$SDK_DIR/platforms/android-37" ] && [ ! -e "$SDK_DIR/platforms/android-37.0" ]; then
+            $LINK_CMD "$SDK_DIR/platforms/android-37" "$SDK_DIR/platforms/android-37.0"
+            echo "Linked android-37.0 -> android-37"
+          fi
+
+          echo "=== Installed SDK Platforms ==="
+          ls -la "$SDK_DIR/platforms"
+          echo "=== Installed Build Tools ==="
+          ls -la "$SDK_DIR/build-tools"
+
+          if [ ! -d "$SDK_DIR/platforms/android-37.0" ] && [ ! -d "$SDK_DIR/platforms/android-37" ]; then
+            echo "::error::Android SDK Platform 37 could not be installed in $SDK_DIR/platforms"
+            exit 1
+          fi
+          if [ ! -d "$SDK_DIR/build-tools/37.0.0" ]; then
+            echo "::error::Android Build-Tools 37.0.0 could not be installed in $SDK_DIR/build-tools"
+            exit 1
+          fi
 
       - name: Prepare debug keystore
+        shell: bash
         run: |
+          set -euo pipefail
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
+              tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+              keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey > /dev/null
+              echo "Decoded and verified debug.keystore from debug.keystore.base64"
             else
+              echo "::warning::debug.keystore.base64 not found; generating temporary debug keystore"
               keytool -genkeypair -v \
                 -keystore debug.keystore \
                 -storepass android \
@@ -61,18 +111,35 @@ jobs:
             fi
           fi
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Verify project configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f app/google-services.json ]; then
+            echo "::warning::app/google-services.json is missing; Firebase Sign-In/Firestore require it at runtime"
+          fi
+          if [ ! -f app/src/main/res/values/firebase_applet_config.xml ]; then
+            echo "::warning::app/src/main/res/values/firebase_applet_config.xml is missing"
+          fi
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        shell: bash
+        run: |
+          ./gradlew :app:assembleDebug \
+            --no-daemon \
+            --no-configuration-cache \
+            --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
 
       - name: Upload Debug APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: YolKokpit-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 14
