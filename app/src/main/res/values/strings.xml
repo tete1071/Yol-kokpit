@@ -4,6 +4,7 @@
 
     <!-- Navigation -->
     <string name="nav_cockpit">Kokpit</string>
+    <string name="nav_trips">Geçmiş</string>
     <string name="nav_assistant">Asistan</string>
     <string name="nav_places">Rotalar</string>
     <string name="nav_car_auto">Araç</string>

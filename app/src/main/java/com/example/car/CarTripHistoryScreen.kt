@@ -87,7 +87,7 @@ class CarTripHistoryScreen(carContext: CarContext) : Screen(carContext) {
         // Keep safely within typical Android Auto list limit (top 6 recent trips)
         trips.take(6).forEach { trip ->
             val distStr = NavigationHelper.formatDistance(trip.distanceMeters, unit)
-            val durStr = NavigationHelper.formatDuration(trip.durationSeconds)
+            val durStr = NavigationHelper.formatDurationMinutesTr(trip.durationSeconds)
             val maxStr = "${NavigationHelper.formatSpeedInt(trip.maxSpeedMps, unit)} ${unit.label}"
             val thumb = GaugeBitmapRenderer.renderRouteThumbnail(
                 points = trip.decodePoints(),

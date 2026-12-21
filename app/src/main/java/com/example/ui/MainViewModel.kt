@@ -71,6 +71,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var autoGreetedThisSession = false
     private var currentSettings = AppSettings()
 
+    val autoSavedNotifications = telemetryRepo.autoSavedNotifications
+
     val uiState: StateFlow<MainUiState> = combine(
         telemetryRepo.telemetry,
         settingsRepo.settingsFlow,

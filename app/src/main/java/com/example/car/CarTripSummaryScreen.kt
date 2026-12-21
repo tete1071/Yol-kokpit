@@ -54,6 +54,20 @@ class CarTripSummaryScreen(carContext: CarContext) : Screen(carContext) {
                 scope.launch {
                     while (isActive) {
                         invalidate()
+                        val pts = telemetry.activeRoutePoints
+                        if (pts.isNotEmpty() && carContext.carAppApiLevel >= 4) {
+                            scope.launch {
+                                val vp = com.example.data.MapTileCache.computeFitViewport(
+                                    points = pts,
+                                    widthPx = 592f,
+                                    heightPx = 314f,
+                                    paddingPx = 36f
+                                )
+                                if (vp != null && com.example.data.MapTileCache.preloadViewport(carContext, vp, 592f, 314f)) {
+                                    invalidate()
+                                }
+                            }
+                        }
                         delay(2500L)
                     }
                 }

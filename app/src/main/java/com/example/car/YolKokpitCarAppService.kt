@@ -40,10 +40,12 @@ class YolKokpitCarAppService : CarAppService() {
 
 class YolKokpitCarSession : Session() {
     private val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var telemetryRepoRef: DriveTelemetryRepository? = null
 
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onDestroy(owner: LifecycleOwner) {
+                telemetryRepoRef?.onCarSessionDisconnected()
                 sessionScope.cancel()
             }
         })
@@ -51,7 +53,9 @@ class YolKokpitCarSession : Session() {
 
     override fun onCreateScreen(intent: Intent): Screen {
         val telemetryRepo = DriveTelemetryRepository.getInstance(carContext)
+        telemetryRepoRef = telemetryRepo
         val settingsRepo = SettingsRepository.getInstance(carContext)
+        telemetryRepo.onCarSessionConnected()
         telemetryRepo.startTracking()
 
         sessionScope.launch {

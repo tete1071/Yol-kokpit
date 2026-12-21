@@ -21,15 +21,18 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
@@ -105,18 +108,18 @@ private val topDestinations = listOf(
         testTag = "nav_cockpit"
     ),
     NavDestination(
+        route = Routes.TRIPS,
+        labelRes = R.string.nav_trips,
+        selectedIcon = Icons.Rounded.History,
+        unselectedIcon = Icons.Outlined.History,
+        testTag = "nav_trips"
+    ),
+    NavDestination(
         route = Routes.ASSISTANT,
         labelRes = R.string.nav_assistant,
         selectedIcon = Icons.Rounded.AutoAwesome,
         unselectedIcon = Icons.Outlined.AutoAwesome,
         testTag = "nav_assistant"
-    ),
-    NavDestination(
-        route = Routes.PLACES,
-        labelRes = R.string.nav_places,
-        selectedIcon = Icons.Rounded.Explore,
-        unselectedIcon = Icons.Outlined.Explore,
-        testTag = "nav_places"
     ),
     NavDestination(
         route = Routes.CAR_AUTO,
@@ -223,6 +226,12 @@ private fun YolKokpitAppRoot(viewModel: MainViewModel) {
                 lastHapticTime = now
                 triggerWarningVibration(context)
             }
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.autoSavedNotifications.collect { message ->
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -333,7 +342,7 @@ private fun YolKokpitAppRoot(viewModel: MainViewModel) {
                                 onExitHud = viewModel::exitHudMode,
                                 onOpenCarHub = { navigateTo(Routes.CAR_AUTO) },
                                 onOpenAssistant = { navigateTo(Routes.ASSISTANT) },
-                                onOpenTripsHistory = { navController.navigate(Routes.TRIPS) },
+                                onOpenTripsHistory = { navigateTo(Routes.TRIPS) },
                                 onSpeakText = viewModel::speakText
                             )
                         }
@@ -360,13 +369,17 @@ private fun YolKokpitAppRoot(viewModel: MainViewModel) {
                                 onToggleTrip = viewModel::toggleTrip,
                                 onResetTrip = viewModel::resetTrip,
                                 onGaugeStyleChange = viewModel::setGaugeStyle,
-                                onOpenTripsHistory = { navController.navigate(Routes.TRIPS) }
+                                onOpenTripsHistory = { navigateTo(Routes.TRIPS) },
+                                onOpenPlaces = { navController.navigate(Routes.PLACES) }
                             )
                         }
                         composable(Routes.TRIPS) {
                             TripsScreen(
                                 uiState = uiState,
-                                onBack = { navController.popBackStack() },
+                                showBackButton = false,
+                                onBack = { navigateTo(Routes.COCKPIT) },
+                                onToggleTrip = viewModel::toggleTrip,
+                                onFinishAndSaveTrip = viewModel::finishAndSaveTrip,
                                 onRenameTrip = viewModel::renameTrip,
                                 onDeleteTrip = viewModel::deleteTrip,
                                 onClearAllTrips = viewModel::clearAllTrips

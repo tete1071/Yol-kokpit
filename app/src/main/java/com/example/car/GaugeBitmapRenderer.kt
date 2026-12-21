@@ -892,7 +892,40 @@ object GaugeBitmapRenderer {
         }
         canvas.drawText("K ▲", nPill.centerX(), nPill.centerY() + 6f, nPaint)
 
-        val mapRect = RectF(52f, 72f, wf - 52f, hf - 114f)
+        val mapRect = RectF(24f, 64f, wf - 24f, hf - 102f)
+        // Draw real dark street map tiles if cached in MapTileCache
+        val viewport = com.example.data.MapTileCache.computeFitViewport(
+            points = points,
+            widthPx = mapRect.width(),
+            heightPx = mapRect.height(),
+            paddingPx = 36f
+        )
+        var drewAnyTile = false
+        if (viewport != null) {
+            canvas.save()
+            val mapClip = Path().apply { addRoundRect(mapRect, 20f, 20f, Path.Direction.CW) }
+            canvas.clipPath(mapClip)
+            val tileSize = viewport.tileSizePx.toFloat()
+            val tilePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+            for ((key, tx, ty) in viewport.visibleTiles(mapRect.width(), mapRect.height())) {
+                val tileBmp = com.example.data.MapTileCache.getCachedBitmap(context, key)
+                if (tileBmp != null) {
+                    val dst = RectF(
+                        mapRect.left + tx,
+                        mapRect.top + ty,
+                        mapRect.left + tx + tileSize + 1f,
+                        mapRect.top + ty + tileSize + 1f
+                    )
+                    canvas.drawBitmap(tileBmp, null, dst, tilePaint)
+                    drewAnyTile = true
+                }
+            }
+            if (drewAnyTile) {
+                canvas.drawRect(mapRect, Paint().apply { color = Color.parseColor("#28060B12") })
+            }
+            canvas.restore()
+        }
+
         if (points.size < 2) {
             // Concentric radar rings empty state
             val cx = mapRect.centerX()
@@ -923,7 +956,17 @@ object GaugeBitmapRenderer {
                 emptyPaint
             )
         } else {
-            drawProjectedRoute(canvas, points, mapRect, maxSpeedMps, strokeWidth = 10f, drawLabels = true)
+            val projBounds = RectF(mapRect.left + 20f, mapRect.top + 14f, mapRect.right - 20f, mapRect.bottom - 14f)
+            drawProjectedRoute(
+                canvas = canvas,
+                points = points,
+                bounds = projBounds,
+                maxSpeedMps = maxSpeedMps,
+                strokeWidth = 10f,
+                drawLabels = true,
+                viewport = if (drewAnyTile) viewport else null,
+                mapRectForViewport = mapRect
+            )
         }
 
         // Sleek dark-glass bottom telemetry footer bar with dividers
@@ -950,7 +993,7 @@ object GaugeBitmapRenderer {
         canvas.drawLine(footer.left + thirdW * 2f, footer.top + 16f, footer.left + thirdW * 2f, footer.bottom - 16f, divPaint)
 
         drawFooterStat(canvas, monFont, footer.left + thirdW * 0.5f, footer.centerY(), "MESAFE", NavigationHelper.formatDistance(distanceMeters, unit), Color.parseColor("#00D4FF"))
-        drawFooterStat(canvas, monFont, footer.left + thirdW * 1.5f, footer.centerY(), "SÜRE", NavigationHelper.formatDuration(durationSeconds), Color.parseColor("#F5F8FC"))
+        drawFooterStat(canvas, monFont, footer.left + thirdW * 1.5f, footer.centerY(), "SÜRE", NavigationHelper.formatDurationMinutesTr(durationSeconds), Color.parseColor("#F5F8FC"))
         val maxStr = "${NavigationHelper.formatSpeedInt(maxSpeedMps, unit)} ${unit.label}"
         drawFooterStat(canvas, monFont, footer.left + thirdW * 2.5f, footer.centerY(), "EN YÜKSEK", maxStr, Color.parseColor("#FFD026"))
 
@@ -1044,33 +1087,40 @@ object GaugeBitmapRenderer {
         bounds: RectF,
         maxSpeedMps: Float,
         strokeWidth: Float,
-        drawLabels: Boolean
+        drawLabels: Boolean,
+        viewport: com.example.data.MapViewport? = null,
+        mapRectForViewport: RectF? = null
     ) {
-        var minLat = Double.MAX_VALUE
-        var maxLat = -Double.MAX_VALUE
-        var minLng = Double.MAX_VALUE
-        var maxLng = -Double.MAX_VALUE
-        for (p in points) {
-            if (p.lat < minLat) minLat = p.lat
-            if (p.lat > maxLat) maxLat = p.lat
-            if (p.lng < minLng) minLng = p.lng
-            if (p.lng > maxLng) maxLng = p.lng
+        val screenPts: List<Pair<Float, Float>> = if (viewport != null && mapRectForViewport != null) {
+            points.map { p ->
+                val (sx, sy) = viewport.projectToScreen(p.lat, p.lng, mapRectForViewport.width(), mapRectForViewport.height())
+                (mapRectForViewport.left + sx) to (mapRectForViewport.top + sy)
+            }
+        } else {
+            var minLat = Double.MAX_VALUE
+            var maxLat = -Double.MAX_VALUE
+            var minLng = Double.MAX_VALUE
+            var maxLng = -Double.MAX_VALUE
+            for (p in points) {
+                if (p.lat < minLat) minLat = p.lat
+                if (p.lat > maxLat) maxLat = p.lat
+                if (p.lng < minLng) minLng = p.lng
+                if (p.lng > maxLng) maxLng = p.lng
+            }
+            val latSpan = max(maxLat - minLat, 0.0004)
+            val lngSpan = max(maxLng - minLng, 0.0004)
+            val scaleX = bounds.width() / lngSpan
+            val scaleY = bounds.height() / latSpan
+            val scale = min(scaleX, scaleY)
+            val offsetX = bounds.left + (bounds.width() - (lngSpan * scale).toFloat()) / 2f
+            val offsetY = bounds.top + (bounds.height() - (latSpan * scale).toFloat()) / 2f
+            points.map { p ->
+                (offsetX + ((p.lng - minLng) * scale).toFloat()) to (offsetY + ((maxLat - p.lat) * scale).toFloat())
+            }
         }
-        val latSpan = max(maxLat - minLat, 0.0004)
-        val lngSpan = max(maxLng - minLng, 0.0004)
-        val scaleX = bounds.width() / lngSpan
-        val scaleY = bounds.height() / latSpan
-        val scale = min(scaleX, scaleY)
-        val offsetX = bounds.left + (bounds.width() - (lngSpan * scale).toFloat()) / 2f
-        val offsetY = bounds.top + (bounds.height() - (latSpan * scale).toFloat()) / 2f
-
-        fun toX(lng: Double): Float = offsetX + ((lng - minLng) * scale).toFloat()
-        fun toY(lat: Double): Float = offsetY + ((maxLat - lat) * scale).toFloat()
 
         val fullPath = Path()
-        points.forEachIndexed { idx, p ->
-            val x = toX(p.lng)
-            val y = toY(p.lat)
+        screenPts.forEachIndexed { idx, (x, y) ->
             if (idx == 0) fullPath.moveTo(x, y) else fullPath.lineTo(x, y)
         }
         // Soft wide neon halo + focused inner halo
@@ -1112,15 +1162,13 @@ object GaugeBitmapRenderer {
                 speedFrac < 0.90f -> Color.parseColor("#FFD026")
                 else -> Color.parseColor("#FF4D5E")
             }
-            canvas.drawLine(toX(a.lng), toY(a.lat), toX(b.lng), toY(b.lat), segPaint)
+            val (ax, ay) = screenPts[i]
+            val (bx, by) = screenPts[i + 1]
+            canvas.drawLine(ax, ay, bx, by, segPaint)
         }
 
-        val start = points.first()
-        val end = points.last()
-        val sx = toX(start.lng)
-        val sy = toY(start.lat)
-        val ex = toX(end.lng)
-        val ey = toY(end.lat)
+        val (sx, sy) = screenPts.first()
+        val (ex, ey) = screenPts.last()
 
         canvas.drawCircle(sx, sy, strokeWidth * 1.9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#3D2EE59D") })
         canvas.drawCircle(sx, sy, strokeWidth * 1.1f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2EE59D") })

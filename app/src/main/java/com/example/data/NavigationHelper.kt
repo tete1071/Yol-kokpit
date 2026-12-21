@@ -58,15 +58,29 @@ object NavigationHelper {
         val minutes = (elapsedSeconds % 3600L) / 60L
         val seconds = elapsedSeconds % 60L
         return if (hours > 0L) {
-            String.format("%02d:%02d:%02d", hours, minutes, seconds)
+            String.format(java.util.Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
         } else {
-            String.format("%02d:%02d", minutes, seconds)
+            String.format(java.util.Locale.US, "%02d:%02d", minutes, seconds)
+        }
+    }
+
+    fun formatDurationMinutesTr(elapsedSeconds: Long): String {
+        if (elapsedSeconds < 60L) {
+            return if (elapsedSeconds <= 0L) "0 dk" else "$elapsedSeconds sn"
+        }
+        val totalMinutes = (elapsedSeconds + 30L) / 60L
+        val hours = totalMinutes / 60L
+        val minutes = totalMinutes % 60L
+        return when {
+            hours > 0L && minutes > 0L -> "$hours sa $minutes dk"
+            hours > 0L -> "$hours sa"
+            else -> "$totalMinutes dk"
         }
     }
 
     fun formatDistance(distanceMeters: Double, unit: SpeedUnit): String {
         val converted = distanceMeters * unit.distanceFactorFromMeters
-        return String.format("%.2f %s", converted, unit.distanceLabel)
+        return String.format(java.util.Locale("tr", "TR"), "%.2f %s", converted, unit.distanceLabel)
     }
 
     fun formatSpeedInt(speedMps: Float, unit: SpeedUnit): Int {

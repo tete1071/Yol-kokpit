@@ -96,6 +96,7 @@ fun CarAutoScreen(
     onResetTrip: () -> Unit,
     onGaugeStyleChange: (GaugeStyle) -> Unit,
     onOpenTripsHistory: () -> Unit,
+    onOpenPlaces: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -629,6 +630,51 @@ fun CarAutoScreen(
                             Icon(Icons.Rounded.Build, contentDescription = null, tint = Color(0xFF64748B), modifier = Modifier.size(14.dp))
                             Icon(Icons.Rounded.LocalHospital, contentDescription = null, tint = Color(0xFF64748B), modifier = Modifier.size(14.dp))
                         }
+                    }
+                }
+            }
+
+            // Quick Routes & Saved Places shortcut (Ev / İş / Favori / POI)
+            Surface(
+                onClick = onOpenPlaces,
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("car_auto_open_places_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Hızlı Rotalar & Kayıtlı Adresler",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Ev, İş, Favori ve yakındaki akaryakıt / şarj noktaları",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

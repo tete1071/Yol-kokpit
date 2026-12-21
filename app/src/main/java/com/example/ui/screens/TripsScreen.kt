@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,13 +23,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
@@ -36,6 +40,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,12 +52,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.DriveTelemetry
 import com.example.data.NavigationHelper
 import com.example.data.SpeedUnit
+import com.example.data.TripState
 import com.example.data.db.TripEntity
 import com.example.ui.MainUiState
 import com.example.ui.components.RoutePathCanvas
@@ -64,24 +73,32 @@ import java.util.Locale
 @Composable
 fun TripsScreen(
     uiState: MainUiState,
+    showBackButton: Boolean = false,
     onBack: () -> Unit,
+    onToggleTrip: () -> Unit,
+    onFinishAndSaveTrip: ((Long?) -> Unit) -> Unit,
     onRenameTrip: (Long, String) -> Unit,
     onDeleteTrip: (Long) -> Unit,
     onClearAllTrips: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val accents = LocalCockpitAccents.current
     val unit = uiState.settings.speedUnit
     val trips = uiState.tripsHistory
+    val telemetry = uiState.telemetry
+    val hasActiveRecording = telemetry.tripState != TripState.IDLE ||
+        telemetry.elapsedSeconds > 0L ||
+        telemetry.distanceMeters >= 1.0
 
     var selectedTrip by remember { mutableStateOf<TripEntity?>(null) }
     var renameTarget by remember { mutableStateOf<TripEntity?>(null) }
     var confirmClearAll by remember { mutableStateOf(false) }
 
-    BackHandler {
+    BackHandler(enabled = selectedTrip != null || showBackButton) {
         if (selectedTrip != null) {
             selectedTrip = null
-        } else {
+        } else if (showBackButton) {
             onBack()
         }
     }
@@ -118,29 +135,37 @@ fun TripsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(
+                            start = if (showBackButton) 12.dp else 20.dp,
+                            end = 12.dp,
+                            top = 12.dp,
+                            bottom = 8.dp
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.testTag("trips_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Geri",
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
+                        if (showBackButton) {
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier.testTag("trips_back_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Geri",
+                                    tint = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
                         }
                         Column {
                             Text(
                                 text = "Geçmiş Yolculuklar",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onBackground
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Kaydedilen GPS rotaları ve sürüş verileri",
+                                text = "Harita rotaları, mesafe ve sürüş süreleri",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -160,76 +185,106 @@ fun TripsScreen(
                     }
                 }
 
-                // Summary Strip
-                val totalDistance = trips.sumOf { it.distanceMeters }
-                val peakSpeed = trips.maxOfOrNull { it.maxSpeedMps } ?: 0f
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                LazyColumn(
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    SummaryStatPill(
-                        label = "YOLCULUK",
-                        value = "${trips.size}",
-                        accent = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    SummaryStatPill(
-                        label = "TOPLAM",
-                        value = NavigationHelper.formatDistance(totalDistance, unit),
-                        accent = accents.connectedGreen,
-                        modifier = Modifier.weight(1.2f)
-                    )
-                    SummaryStatPill(
-                        label = "REKOR",
-                        value = "${NavigationHelper.formatSpeedInt(peakSpeed, unit)} ${unit.label}",
-                        accent = accents.warningAmber,
-                        modifier = Modifier.weight(1.2f)
-                    )
-                }
-
-                if (trips.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                    // Summary Strip (Trips count, total km, total minutes/hours)
+                    item {
+                        val totalDistance = trips.sumOf { it.distanceMeters }
+                        val totalSeconds = trips.sumOf { it.durationSeconds }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.History,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(34.dp)
-                                )
-                            }
-                            Text(
-                                text = "Henüz kayıtlı yolculuk yok",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onBackground
+                            SummaryStatPill(
+                                label = "YOLCULUK",
+                                value = "${trips.size}",
+                                accent = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(0.85f)
                             )
-                            Text(
-                                text = "Kokpit veya Android Auto üzerinden yolculuğu başlatıp 'Kaydet' dediğinde güzergahın ve sürüş istatistiklerin burada saklanır.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            SummaryStatPill(
+                                label = "TOPLAM KM",
+                                value = NavigationHelper.formatDistance(totalDistance, unit),
+                                accent = accents.connectedGreen,
+                                modifier = Modifier.weight(1.25f)
+                            )
+                            SummaryStatPill(
+                                label = "TOPLAM SÜRE",
+                                value = NavigationHelper.formatDurationMinutesTr(totalSeconds),
+                                accent = accents.warningAmber,
+                                modifier = Modifier.weight(1.2f)
                             )
                         }
                     }
-                } else {
-                    LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+
+                    // Active Live Recording Card (shown whenever Android Auto or phone is recording)
+                    if (hasActiveRecording) {
+                        item {
+                            ActiveRecordingMapCard(
+                                telemetry = telemetry,
+                                unit = unit,
+                                onToggleTrip = onToggleTrip,
+                                onSaveClick = {
+                                    onFinishAndSaveTrip { savedId ->
+                                        Toast.makeText(
+                                            context,
+                                            if (savedId != null) {
+                                                "Yolculuk Geçmiş'e kaydedildi!"
+                                            } else {
+                                                "Kaydedilecek yeterli veri yok."
+                                            },
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    if (trips.isEmpty()) {
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, accents.cardBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 34.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(68.dp)
+                                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.History,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(32.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = "Henüz kayıtlı yolculuk yok",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onBackground
+                                    )
+                                    Text(
+                                        text = "Telefon Android Auto’ya bağlandığında yol kaydı otomatik başlar. Bağlantı kesildiğinde veya 'Kaydet' dediğinde rotan haritada çizili olarak, kaç km ve kaç dakikada gittiğinle birlikte burada saklanır.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    } else {
                         items(trips, key = { it.id }) { trip ->
                             TripHistoryCard(
                                 trip = trip,
@@ -240,6 +295,8 @@ fun TripsScreen(
                             )
                         }
                     }
+
+                    item { Spacer(modifier = Modifier.height(16.dp)) }
                 }
             }
         }
@@ -297,6 +354,112 @@ fun TripsScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun ActiveRecordingMapCard(
+    telemetry: DriveTelemetry,
+    unit: SpeedUnit,
+    onToggleTrip: () -> Unit,
+    onSaveClick: () -> Unit
+) {
+    val accents = LocalCockpitAccents.current
+    val isRunning = telemetry.tripState == TripState.RUNNING
+    val statusColor = if (isRunning) accents.alertRed else accents.warningAmber
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.5.dp, statusColor.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("trips_active_recording_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(statusColor, CircleShape)
+                    )
+                    Text(
+                        text = if (isRunning) "Canlı Yol Kaydı Aktif" else "Kayıt Duraklatıldı",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    text = "${NavigationHelper.formatDistance(telemetry.distanceMeters, unit)} · ${NavigationHelper.formatDurationMinutesTr(telemetry.elapsedSeconds)}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            RoutePathCanvas(
+                points = telemetry.activeRoutePoints,
+                isLiveRecording = isRunning,
+                showAttribution = true,
+                fallbackLat = telemetry.latitude,
+                fallbackLng = telemetry.longitude,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onToggleTrip,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isRunning) "Duraklat" else "Devam")
+                }
+                Button(
+                    onClick = onSaveClick,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accents.connectedGreen,
+                        contentColor = Color(0xFF06150E)
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("trips_save_active_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Kaydet")
+                }
+            }
+        }
     }
 }
 
@@ -370,9 +533,12 @@ private fun TripDetailView(
                     points = points,
                     strokeWidth = 5.dp,
                     cornerRadius = 24.dp,
+                    showAttribution = true,
+                    fallbackLat = trip.startLat,
+                    fallbackLng = trip.startLng,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(250.dp)
+                        .height(290.dp)
                 )
             }
 
@@ -381,8 +547,21 @@ private fun TripDetailView(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    DetailMetricCard(Icons.Rounded.Route, "Mesafe", NavigationHelper.formatDistance(trip.distanceMeters, unit), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                    DetailMetricCard(Icons.Rounded.Timer, "Süre", NavigationHelper.formatDuration(trip.durationSeconds), accents.connectedGreen, Modifier.weight(1f))
+                    DetailMetricCard(
+                        icon = Icons.Rounded.Route,
+                        label = "Mesafe",
+                        value = NavigationHelper.formatDistance(trip.distanceMeters, unit),
+                        accent = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    DetailMetricCard(
+                        icon = Icons.Rounded.Timer,
+                        label = "Süre",
+                        value = NavigationHelper.formatDurationMinutesTr(trip.durationSeconds),
+                        subValue = NavigationHelper.formatDuration(trip.durationSeconds),
+                        accent = accents.connectedGreen,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
             item {
@@ -390,8 +569,20 @@ private fun TripDetailView(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    DetailMetricCard(Icons.Rounded.Speed, "Ort. Hız", NavigationHelper.formatSpeedDecimal(trip.avgSpeedMps, unit), accents.warningAmber, Modifier.weight(1f))
-                    DetailMetricCard(Icons.Rounded.TrendingUp, "Maks. Hız", "${NavigationHelper.formatSpeedInt(trip.maxSpeedMps, unit)} ${unit.label}", accents.alertRed, Modifier.weight(1f))
+                    DetailMetricCard(
+                        icon = Icons.Rounded.Speed,
+                        label = "Ort. Hız",
+                        value = NavigationHelper.formatSpeedDecimal(trip.avgSpeedMps, unit),
+                        accent = accents.warningAmber,
+                        modifier = Modifier.weight(1f)
+                    )
+                    DetailMetricCard(
+                        icon = Icons.Rounded.TrendingUp,
+                        label = "Maks. Hız",
+                        value = "${NavigationHelper.formatSpeedInt(trip.maxSpeedMps, unit)} ${unit.label}",
+                        accent = accents.alertRed,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
             item {
@@ -462,7 +653,9 @@ private fun TripHistoryCard(
                 strokeWidth = 3.dp,
                 cornerRadius = 14.dp,
                 showEmptyLabel = false,
-                modifier = Modifier.size(72.dp)
+                fallbackLat = trip.startLat,
+                fallbackLng = trip.startLng,
+                modifier = Modifier.size(78.dp)
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -476,9 +669,10 @@ private fun TripHistoryCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${NavigationHelper.formatDistance(trip.distanceMeters, unit)} · ${NavigationHelper.formatDuration(trip.durationSeconds)}",
+                    text = "${NavigationHelper.formatDistance(trip.distanceMeters, unit)} · ${NavigationHelper.formatDurationMinutesTr(trip.durationSeconds)}",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "Ort: ${NavigationHelper.formatSpeedDecimal(trip.avgSpeedMps, unit)} · Maks: ${NavigationHelper.formatSpeedInt(trip.maxSpeedMps, unit)} ${unit.label}",
@@ -512,7 +706,7 @@ private fun TripHistoryCard(
 private fun SummaryStatPill(
     label: String,
     value: String,
-    accent: androidx.compose.ui.graphics.Color,
+    accent: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -528,7 +722,8 @@ private fun SummaryStatPill(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
             )
             Text(
                 text = value,
@@ -546,8 +741,9 @@ private fun DetailMetricCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     value: String,
-    accent: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier
+    accent: Color,
+    modifier: Modifier = Modifier,
+    subValue: String? = null
 ) {
     val accents = LocalCockpitAccents.current
     Surface(
@@ -558,13 +754,16 @@ private fun DetailMetricCard(
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(16.dp))
                 Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(value, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            if (subValue != null) {
+                Text(subValue, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

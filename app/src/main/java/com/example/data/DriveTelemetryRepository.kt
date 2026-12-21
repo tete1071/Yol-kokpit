@@ -50,6 +50,9 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
     private val _latestAssistantMessage = MutableStateFlow<CoPilotMessage?>(null)
     val latestAssistantMessage: StateFlow<CoPilotMessage?> = _latestAssistantMessage.asStateFlow()
 
+    private val _autoSavedNotifications = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val autoSavedNotifications: SharedFlow<String> = _autoSavedNotifications.asSharedFlow()
+
     private var lastFixLocation: Location? = null
     private var lastRoutePointLocation: Location? = null
     private var slopeAnchorLocation: Location? = null
@@ -66,6 +69,7 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
     private var sensorsActive = false
     private var carObserverActive = false
     private var timerJob: Job? = null
+    private var disconnectSaveJob: Job? = null
 
     private var gravityValues: FloatArray? = null
     private var geomagneticValues: FloatArray? = null
@@ -84,13 +88,18 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
         }
         _telemetry.update { it.copy(carConnectionStatus = mapped) }
         if (previous == CarConnectionStatus.NOT_CONNECTED && mapped != CarConnectionStatus.NOT_CONNECTED) {
+            disconnectSaveJob?.cancel()
+            disconnectSaveJob = null
             scope.launch {
                 val enabled = runCatching { settingsRepo.settingsFlow.first().autoRecordOnCarConnect }
                     .getOrDefault(true)
                 if (enabled) {
+                    startTracking()
                     startAutoRecordingIfIdle()
                 }
             }
+        } else if (previous != CarConnectionStatus.NOT_CONNECTED && mapped == CarConnectionStatus.NOT_CONNECTED) {
+            scheduleAutoSaveAfterDisconnect()
         }
     }
 
@@ -280,7 +289,9 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
 
     fun stopTracking() {
         stopCompass()
-        if (locationActive) {
+        val keepRecordingGps = _telemetry.value.tripState == TripState.RUNNING ||
+            _telemetry.value.carConnectionStatus != CarConnectionStatus.NOT_CONNECTED
+        if (locationActive && !keepRecordingGps) {
             runCatching {
                 locationManager.removeUpdates(locationListener)
             }
@@ -522,8 +533,50 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
         }
     }
 
+    fun onCarSessionConnected() {
+        disconnectSaveJob?.cancel()
+        disconnectSaveJob = null
+    }
+
+    fun onCarSessionDisconnected() {
+        scheduleAutoSaveAfterDisconnect()
+    }
+
+    private fun scheduleAutoSaveAfterDisconnect() {
+        disconnectSaveJob?.cancel()
+        disconnectSaveJob = scope.launch {
+            delay(DISCONNECT_SAVE_GRACE_MS)
+            val snap = _telemetry.value
+            if (snap.carConnectionStatus != CarConnectionStatus.NOT_CONNECTED) return@launch
+            if (snap.tripState == TripState.IDLE) return@launch
+
+            val settings = runCatching { settingsRepo.settingsFlow.first() }.getOrDefault(AppSettings())
+            if (!settings.autoRecordOnCarConnect) return@launch
+
+            val meaningful = snap.distanceMeters >= AUTO_SAVE_MIN_METERS ||
+                (snap.elapsedSeconds >= AUTO_SAVE_MIN_SECONDS && snap.activeRoutePoints.size >= 2)
+            if (meaningful) {
+                val savedDist = NavigationHelper.formatDistance(snap.distanceMeters, settings.speedUnit)
+                val savedDur = NavigationHelper.formatDurationMinutesTr(snap.elapsedSeconds)
+                val id = finishAndSaveTrip(settings.gaugeStyle, customTitle = null)
+                if (id != null) {
+                    _autoSavedNotifications.tryEmit("Yolculuk kaydedildi: $savedDist · $savedDur")
+                }
+            } else if (snap.tripState == TripState.RUNNING) {
+                // Avoid cluttering history with very short parked tests; pause instead.
+                _telemetry.update { it.copy(tripState = TripState.PAUSED) }
+                stopTimer()
+            }
+        }
+    }
+
     fun startAutoRecordingIfIdle(): Boolean {
+        disconnectSaveJob?.cancel()
+        disconnectSaveJob = null
         if (_telemetry.value.tripState == TripState.IDLE) {
+            startOrToggleTrip()
+            return true
+        } else if (_telemetry.value.tripState == TripState.PAUSED) {
             startOrToggleTrip()
             return true
         }
@@ -598,6 +651,9 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
         private const val STOP_GO_WINDOW_MS = 5 * 60 * 1000L
         private const val ROUTE_POINT_MIN_METERS = 8f
         private const val MAX_IN_MEMORY_ROUTE_POINTS = 800
+        private const val DISCONNECT_SAVE_GRACE_MS = 8_000L
+        private const val AUTO_SAVE_MIN_METERS = 50.0
+        private const val AUTO_SAVE_MIN_SECONDS = 30L
 
         @Volatile
         private var INSTANCE: DriveTelemetryRepository? = null

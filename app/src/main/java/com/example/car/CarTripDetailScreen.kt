@@ -47,6 +47,18 @@ class CarTripDetailScreen(
                         invalidate()
                     }
                 }
+                scope.launch {
+                    val pts = trip.decodePoints()
+                    val vp = com.example.data.MapTileCache.computeFitViewport(
+                        points = pts,
+                        widthPx = 592f,
+                        heightPx = 314f,
+                        paddingPx = 36f
+                    )
+                    if (vp != null && com.example.data.MapTileCache.preloadViewport(carContext, vp, 592f, 314f)) {
+                        invalidate()
+                    }
+                }
             }
 
             override fun onStop(owner: LifecycleOwner) {

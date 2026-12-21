@@ -595,9 +595,12 @@ fun CockpitScreen(
                     RoutePathCanvas(
                         points = telemetry.activeRoutePoints,
                         isLiveRecording = telemetry.tripState == TripState.RUNNING,
+                        showAttribution = true,
+                        fallbackLat = telemetry.latitude,
+                        fallbackLng = telemetry.longitude,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(142.dp)
+                            .height(176.dp)
                     )
                 }
             }
