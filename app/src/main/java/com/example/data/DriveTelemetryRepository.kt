@@ -76,6 +76,14 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
     private val rotationMatrix = FloatArray(9)
     private val orientationAngles = FloatArray(3)
     private var smoothedCompass: Float? = null
+    private var smoothedLatG: Float = 0f
+    private var smoothedLonG: Float = 0f
+    private var hasLinearAccelSensor = false
+    private var zeroToHundredStartRealtimeMs: Long = 0L
+    private var zeroToHundredState: ZeroToHundredState = ZeroToHundredState.READY
+    private var zeroToHundredLastMs: Long? = null
+    private var breakReminderDismissed = false
+    private var weatherJob: Job? = null
 
     private val settingsRepo by lazy { SettingsRepository.getInstance(appContext) }
     private var carConnection: CarConnection? = null
@@ -122,6 +130,16 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
 
     private val sensorListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
+            if (event.sensor.type == Sensor.TYPE_LINEAR_ACCELERATION) {
+                hasLinearAccelSensor = true
+                // Convert m/s^2 to G with smooth low-pass filter
+                val rawLat = (event.values[0] / 9.81f).coerceIn(-1.5f, 1.5f)
+                val rawLon = (event.values[1] / 9.81f).coerceIn(-1.5f, 1.5f)
+                smoothedLatG += (rawLat - smoothedLatG) * 0.22f
+                smoothedLonG += (rawLon - smoothedLonG) * 0.22f
+                _telemetry.update { it.copy(lateralG = smoothedLatG, longitudinalG = smoothedLonG) }
+                return
+            }
             val azimuthDeg: Float = when (event.sensor.type) {
                 Sensor.TYPE_ROTATION_VECTOR -> {
                     SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
@@ -317,6 +335,15 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
                 sensorsActive = aOk && mOk
             }
         }
+        val linearAccel = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+        if (linearAccel != null) {
+            sensorManager.registerListener(
+                sensorListener,
+                linearAccel,
+                SensorManager.SENSOR_DELAY_GAME
+            )
+            sensorsActive = true
+        }
     }
 
     private fun stopCompass() {
@@ -373,6 +400,7 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
                 }
             }
         }
+        val prevSpeedForLaunch = lastSpeedMps
         lastSpeedMps = speedMps
         lastSpeedTimeMs = nowMs
 
@@ -471,6 +499,74 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
             lastFixLocation = location
         }
 
+        // Fallback longitudinal G from GPS speed derivative when no linear accel sensor
+        if (!hasLinearAccelSensor) {
+            val gpsLonG = (updatedAccel / 9.81f).coerceIn(-1.5f, 1.5f)
+            smoothedLonG += (gpsLonG - smoothedLonG) * 0.35f
+        }
+
+        // Automatic 0–100 km/s stopwatch state machine (arms while stopped < 0.7 m/s)
+        val realtimeNow = android.os.SystemClock.elapsedRealtime()
+        var zElapsedMs = current.zeroToHundredElapsedMs
+        val targetMps = 27.78f // 100 km/h
+        when (zeroToHundredState) {
+            ZeroToHundredState.READY -> {
+                if (speedMps >= 1.1f && prevSpeedForLaunch < 1.1f) {
+                    zeroToHundredState = ZeroToHundredState.TIMING
+                    zeroToHundredStartRealtimeMs = realtimeNow
+                    zElapsedMs = 0L
+                }
+            }
+            ZeroToHundredState.TIMING -> {
+                zElapsedMs = (realtimeNow - zeroToHundredStartRealtimeMs).coerceAtLeast(0L)
+                if (speedMps >= targetMps) {
+                    zeroToHundredState = ZeroToHundredState.DONE
+                    zeroToHundredLastMs = zElapsedMs
+                    val recordMs = zElapsedMs
+                    scope.launch {
+                        settingsRepo.updateBestZeroToHundredIfFaster(recordMs)
+                    }
+                } else if (speedMps < 0.5f && zElapsedMs > 2000L) {
+                    // Aborted run — re-arm automatically
+                    zeroToHundredState = ZeroToHundredState.READY
+                    zElapsedMs = 0L
+                } else if (zElapsedMs > 45_000L) {
+                    zeroToHundredState = ZeroToHundredState.READY
+                    zElapsedMs = 0L
+                }
+            }
+            ZeroToHundredState.DONE -> {
+                if (speedMps < 0.7f) {
+                    zeroToHundredState = ZeroToHundredState.READY
+                    zElapsedMs = 0L
+                }
+            }
+        }
+
+        // Live Eco / Driving Score (0..100)
+        val smoothBonus = (updatedDistance / 1000.0).toInt().coerceAtMost(10)
+        val penalty = updatedHardBrake * 7 + updatedHardAccel * 5
+        val computedScore = (92 + smoothBonus - penalty).coerceIn(0, 100)
+
+        // All-time top speed persistence
+        if (speedMps >= 5f) {
+            scope.launch {
+                settingsRepo.updateAllTimeTopSpeedIfHigher(speedMps)
+            }
+        }
+
+        // Real Open-Meteo weather fetch (cached 15 min / 5 km)
+        if (weatherJob?.isActive != true) {
+            val wLat = location.latitude
+            val wLng = location.longitude
+            weatherJob = scope.launch {
+                val fresh = WeatherRepository.fetchIfNeeded(wLat, wLng)
+                if (fresh != null) {
+                    _telemetry.update { it.copy(weather = fresh) }
+                }
+            }
+        }
+
         _telemetry.update {
             it.copy(
                 currentSpeedMps = speedMps,
@@ -489,7 +585,13 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
                 hardAccelCount = updatedHardAccel,
                 hardBrakeCount = updatedHardBrake,
                 elevationGainMeters = updatedElevationGain,
-                maxSlopePercent = updatedMaxSlope
+                maxSlopePercent = updatedMaxSlope,
+                longitudinalG = smoothedLonG,
+                zeroToHundredState = zeroToHundredState,
+                zeroToHundredElapsedMs = zElapsedMs,
+                zeroToHundredLastMs = zeroToHundredLastMs,
+                drivingScore = computedScore,
+                weather = WeatherRepository.cached() ?: it.weather
             )
         }
     }
@@ -597,6 +699,24 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
         return id
     }
 
+    fun resetZeroToHundred() {
+        zeroToHundredState = ZeroToHundredState.READY
+        zeroToHundredStartRealtimeMs = 0L
+        zeroToHundredLastMs = null
+        _telemetry.update {
+            it.copy(
+                zeroToHundredState = ZeroToHundredState.READY,
+                zeroToHundredElapsedMs = 0L,
+                zeroToHundredLastMs = null
+            )
+        }
+    }
+
+    fun dismissBreakReminder() {
+        breakReminderDismissed = true
+        _telemetry.update { it.copy(breakReminderActive = false) }
+    }
+
     fun resetTrip() {
         stopTimer()
         lastFixLocation = null
@@ -605,6 +725,7 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
         stopTimestamps.clear()
         routeBuffer.clear()
         cruisingStartTimeMs = 0L
+        breakReminderDismissed = false
         _telemetry.update {
             it.copy(
                 maxSpeedMps = 0f,
@@ -619,7 +740,9 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
                 hardAccelCount = 0,
                 hardBrakeCount = 0,
                 elevationGainMeters = 0.0,
-                maxSlopePercent = 0f
+                maxSlopePercent = 0f,
+                drivingScore = 100,
+                breakReminderActive = false
             )
         }
     }
@@ -630,7 +753,20 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
             while (isActive) {
                 delay(1000L)
                 if (_telemetry.value.tripState == TripState.RUNNING) {
-                    _telemetry.update { it.copy(elapsedSeconds = it.elapsedSeconds + 1L) }
+                    _telemetry.update {
+                        val nextSec = it.elapsedSeconds + 1L
+                        val zElapsed = if (zeroToHundredState == ZeroToHundredState.TIMING) {
+                            (android.os.SystemClock.elapsedRealtime() - zeroToHundredStartRealtimeMs).coerceAtLeast(0L)
+                        } else {
+                            it.zeroToHundredElapsedMs
+                        }
+                        val reminder = !breakReminderDismissed && nextSec >= BREAK_REMINDER_SECONDS
+                        it.copy(
+                            elapsedSeconds = nextSec,
+                            zeroToHundredElapsedMs = zElapsed,
+                            breakReminderActive = reminder
+                        )
+                    }
                 }
             }
         }
@@ -654,6 +790,7 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
         private const val DISCONNECT_SAVE_GRACE_MS = 8_000L
         private const val AUTO_SAVE_MIN_METERS = 50.0
         private const val AUTO_SAVE_MIN_SECONDS = 30L
+        private const val BREAK_REMINDER_SECONDS = 90 * 60L // 90 minutes continuous drive
 
         @Volatile
         private var INSTANCE: DriveTelemetryRepository? = null

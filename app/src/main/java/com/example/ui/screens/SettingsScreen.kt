@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -78,6 +79,10 @@ fun SettingsScreen(
     onKeepScreenOnChange: (Boolean) -> Unit,
     onAutoRecordChange: (Boolean) -> Unit,
     onDayModeChange: (Boolean) -> Unit,
+    onGaugeStyleChange: (com.example.data.GaugeStyle) -> Unit,
+    onClusterThemeChange: (com.example.data.ClusterTheme) -> Unit,
+    onClusterLayoutChange: (com.example.data.ClusterLayoutMode) -> Unit,
+    onDriveProfileChange: (com.example.data.DriveProfile) -> Unit,
     onRequestLocationPermission: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -350,6 +355,114 @@ fun SettingsScreen(
                         onCheckedChange = onDayModeChange,
                         testTag = "day_mode_switch"
                     )
+                }
+            }
+
+            // Android Auto Ekran & Tema Section
+            SectionLabel("Android Auto Ekran & Tema")
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, accents.cardBorder)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Sürüş Profili (Düzen + Tema + Asistan)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        com.example.data.DriveProfile.entries.forEach { profile ->
+                            FilterChip(
+                                selected = settings.driveProfile == profile,
+                                onClick = { onDriveProfileChange(profile) },
+                                label = { Text(profile.displayName) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.primary
+                                )
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = accents.cardBorder)
+
+                    Text(
+                        text = "Ekran Düzeni",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        com.example.data.ClusterLayoutMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = settings.clusterLayoutMode == mode,
+                                onClick = { onClusterLayoutChange(mode) },
+                                label = { Text(mode.displayName) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.primary
+                                )
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = accents.cardBorder)
+
+                    Text(
+                        text = "Renk Teması",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        com.example.data.ClusterTheme.entries.forEach { theme ->
+                            FilterChip(
+                                selected = settings.clusterTheme == theme,
+                                onClick = { onClusterThemeChange(theme) },
+                                label = { Text(theme.displayName) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.primary
+                                )
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = accents.cardBorder)
+
+                    Text(
+                        text = "Kadran Stili (7 Seçenek)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        com.example.data.GaugeStyle.entries.forEach { style ->
+                            FilterChip(
+                                selected = settings.gaugeStyle == style,
+                                onClick = { onGaugeStyleChange(style) },
+                                label = { Text(style.displayName) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.primary
+                                )
+                            )
+                        }
+                    }
                 }
             }
 

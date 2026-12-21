@@ -17,9 +17,12 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.example.R
 import com.example.data.AppSettings
+import com.example.data.ClusterLayoutMode
 import com.example.data.CoPilotMessage
 import com.example.data.DriveTelemetry
 import com.example.data.DriveTelemetryRepository
+import com.example.data.MapTileCache
+import com.example.data.RoutePoint
 import com.example.data.SettingsRepository
 import com.example.data.TripState
 import kotlinx.coroutines.CoroutineScope
@@ -55,6 +58,8 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
     private var screenScope: CoroutineScope? = null
     private var renderJob: Job? = null
     private var displayedSpeed = 0f
+    @Volatile
+    private var mapZoomOffset = 0
 
     private val surfaceCallback = object : SurfaceCallback {
         override fun onSurfaceAvailable(container: SurfaceContainer) {
@@ -141,6 +146,35 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
                 tick++
 
                 val highRefresh = abs(delta) > 0.3f || snap.currentSpeedMps > 1.0f || snap.tripState == TripState.RUNNING
+                if (cfg.clusterLayoutMode == ClusterLayoutMode.SPLIT_MAP && tick % 25 == 0) {
+                    val pts = snap.activeRoutePoints.ifEmpty {
+                        val lat = snap.latitude
+                        val lng = snap.longitude
+                        if (lat != null && lng != null) listOf(RoutePoint(lat, lng, snap.currentSpeedMps)) else emptyList()
+                    }
+                    if (pts.isNotEmpty()) {
+                        val container = surfaceContainer
+                        val mW = (container?.width ?: 960) * 0.58f
+                        val mH = (container?.height ?: 520) * 0.62f
+                        scope.launch(Dispatchers.IO) {
+                            val base = MapTileCache.computeFitViewport(pts, mW, mH, paddingPx = 42f)
+                            if (base != null) {
+                                val adjustedZoom = (base.zoom + mapZoomOffset).coerceIn(10, 17)
+                                val scaleRatio = if (adjustedZoom >= base.zoom) {
+                                    (1 shl (adjustedZoom - base.zoom)).toDouble()
+                                } else {
+                                    1.0 / (1 shl (base.zoom - adjustedZoom)).toDouble()
+                                }
+                                val vp = base.copy(
+                                    zoom = adjustedZoom,
+                                    centerWorldX = base.centerWorldX * scaleRatio,
+                                    centerWorldY = base.centerWorldY * scaleRatio
+                                )
+                                MapTileCache.preloadViewport(carContext, vp, mW, mH)
+                            }
+                        }
+                    }
+                }
                 delay(if (highRefresh) 33L else 220L)
             }
         }
@@ -169,7 +203,12 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
                     unit = settings.speedUnit,
                     speedLimit = settings.speedLimitValue,
                     latestAiMessage = latestAiMessage,
-                    pulsePhase = pulsePhase
+                    pulsePhase = pulsePhase,
+                    clusterTheme = settings.clusterTheme,
+                    layoutMode = settings.clusterLayoutMode,
+                    driveProfile = settings.driveProfile,
+                    bestZeroToHundredMs = settings.bestZeroToHundredMs,
+                    mapZoomOffset = mapZoomOffset
                 )
             } catch (_: Throwable) {
                 // Swallow unexpected Canvas/font errors during host surface teardown
@@ -253,9 +292,69 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
             )
             .build()
 
+        // Secondary MapActionStrip for instant layout/theme/zoom cycling directly from the wheel
+        val mapActionStripBuilder = ActionStrip.Builder()
+            .addAction(
+                Action.Builder()
+                    .setIcon(
+                        CarIcon.Builder(
+                            IconCompat.createWithResource(carContext, R.drawable.ic_car_dashboard)
+                        ).build()
+                    )
+                    .setOnClickListener {
+                        val nextLayout = settings.clusterLayoutMode.next()
+                        settings = settings.copy(clusterLayoutMode = nextLayout)
+                        screenScope?.launch { settingsRepo.setClusterLayoutMode(nextLayout) }
+                        CarToast.makeText(carContext, "Düzen: ${nextLayout.displayName}", CarToast.LENGTH_SHORT).show()
+                        invalidate()
+                        drawSingleFrame(0.5f)
+                    }
+                    .build()
+            )
+            .addAction(
+                Action.Builder()
+                    .setIcon(
+                        CarIcon.Builder(
+                            IconCompat.createWithResource(carContext, R.drawable.ic_car_assistant)
+                        ).build()
+                    )
+                    .setOnClickListener {
+                        val nextTheme = settings.clusterTheme.next()
+                        settings = settings.copy(clusterTheme = nextTheme)
+                        screenScope?.launch { settingsRepo.setClusterTheme(nextTheme) }
+                        CarToast.makeText(carContext, "Tema: ${nextTheme.displayName}", CarToast.LENGTH_SHORT).show()
+                        drawSingleFrame(0.5f)
+                    }
+                    .build()
+            )
+        if (settings.clusterLayoutMode == ClusterLayoutMode.SPLIT_MAP) {
+            mapActionStripBuilder.addAction(
+                Action.Builder()
+                    .setIcon(
+                        CarIcon.Builder(
+                            IconCompat.createWithResource(carContext, R.drawable.ic_car_saved)
+                        ).build()
+                    )
+                    .setOnClickListener {
+                        mapZoomOffset = when (mapZoomOffset) {
+                            0 -> 1
+                            1 -> 2
+                            2 -> -1
+                            else -> 0
+                        }
+                        CarToast.makeText(carContext, "Harita Yakınlık: ${if (mapZoomOffset >= 0) "+$mapZoomOffset" else "$mapZoomOffset"}", CarToast.LENGTH_SHORT).show()
+                        drawSingleFrame(0.5f)
+                    }
+                    .build()
+            )
+        }
+
         // Pure free-drive full-screen NavigationTemplate — surface fills 100% of Android Auto screen!
-        return NavigationTemplate.Builder()
+        val navBuilder = NavigationTemplate.Builder()
             .setActionStrip(actionStrip)
-            .build()
+        runCatching {
+            navBuilder.setMapActionStrip(mapActionStripBuilder.build())
+        }
+        return navBuilder.build()
     }
 }

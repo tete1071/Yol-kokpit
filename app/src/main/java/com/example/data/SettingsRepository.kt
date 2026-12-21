@@ -25,6 +25,11 @@ class SettingsRepository private constructor(private val context: Context) {
         val DAY_MODE = booleanPreferencesKey("day_mode")
         val AUTO_RECORD_ON_CAR_CONNECT = booleanPreferencesKey("auto_record_on_car_connect")
         val GAUGE_STYLE = stringPreferencesKey("gauge_style")
+        val CLUSTER_THEME = stringPreferencesKey("cluster_theme")
+        val CLUSTER_LAYOUT = stringPreferencesKey("cluster_layout_mode")
+        val DRIVE_PROFILE = stringPreferencesKey("drive_profile")
+        val BEST_ZERO_TO_HUNDRED_MS = androidx.datastore.preferences.core.longPreferencesKey("best_zero_to_hundred_ms")
+        val ALL_TIME_TOP_SPEED_MPS = androidx.datastore.preferences.core.floatPreferencesKey("all_time_top_speed_mps")
 
         val DRIVER_NAME = stringPreferencesKey("driver_name")
         val HAS_SEEN_WELCOME = booleanPreferencesKey("has_seen_welcome")
@@ -47,6 +52,12 @@ class SettingsRepository private constructor(private val context: Context) {
         val humor = runCatching { HumorLevel.valueOf(humorName) }.getOrDefault(HumorLevel.WITTY)
         val gaugeName = prefs[Keys.GAUGE_STYLE] ?: GaugeStyle.SPORT.name
         val gaugeStyle = runCatching { GaugeStyle.valueOf(gaugeName) }.getOrDefault(GaugeStyle.SPORT)
+        val themeName = prefs[Keys.CLUSTER_THEME] ?: ClusterTheme.DYNAMIC.name
+        val clusterTheme = runCatching { ClusterTheme.valueOf(themeName) }.getOrDefault(ClusterTheme.DYNAMIC)
+        val layoutName = prefs[Keys.CLUSTER_LAYOUT] ?: ClusterLayoutMode.CLASSIC_CENTER.name
+        val clusterLayout = runCatching { ClusterLayoutMode.valueOf(layoutName) }.getOrDefault(ClusterLayoutMode.CLASSIC_CENTER)
+        val profileName = prefs[Keys.DRIVE_PROFILE] ?: DriveProfile.PERFORMANCE.name
+        val driveProfile = runCatching { DriveProfile.valueOf(profileName) }.getOrDefault(DriveProfile.PERFORMANCE)
         AppSettings(
             speedUnit = unit,
             speedLimitValue = prefs[Keys.SPEED_LIMIT] ?: 120,
@@ -55,6 +66,11 @@ class SettingsRepository private constructor(private val context: Context) {
             dayModeEnabled = prefs[Keys.DAY_MODE] ?: false,
             autoRecordOnCarConnect = prefs[Keys.AUTO_RECORD_ON_CAR_CONNECT] ?: true,
             gaugeStyle = gaugeStyle,
+            clusterTheme = clusterTheme,
+            clusterLayoutMode = clusterLayout,
+            driveProfile = driveProfile,
+            bestZeroToHundredMs = prefs[Keys.BEST_ZERO_TO_HUNDRED_MS] ?: 0L,
+            allTimeTopSpeedMps = prefs[Keys.ALL_TIME_TOP_SPEED_MPS] ?: 0f,
             driverName = prefs[Keys.DRIVER_NAME] ?: "",
             hasSeenWelcomePrompt = prefs[Keys.HAS_SEEN_WELCOME] ?: false,
             assistantVoiceEnabled = prefs[Keys.ASSISTANT_VOICE] ?: true,
@@ -107,6 +123,44 @@ class SettingsRepository private constructor(private val context: Context) {
 
     suspend fun setGaugeStyle(style: GaugeStyle) {
         context.yokKokpitDataStore.edit { it[Keys.GAUGE_STYLE] = style.name }
+    }
+
+    suspend fun setClusterTheme(theme: ClusterTheme) {
+        context.yokKokpitDataStore.edit { it[Keys.CLUSTER_THEME] = theme.name }
+    }
+
+    suspend fun setClusterLayoutMode(mode: ClusterLayoutMode) {
+        context.yokKokpitDataStore.edit { it[Keys.CLUSTER_LAYOUT] = mode.name }
+    }
+
+    suspend fun applyDriveProfile(profile: DriveProfile) {
+        context.yokKokpitDataStore.edit { prefs ->
+            prefs[Keys.DRIVE_PROFILE] = profile.name
+            prefs[Keys.CLUSTER_LAYOUT] = profile.layoutMode.name
+            prefs[Keys.GAUGE_STYLE] = profile.gaugeStyle.name
+            prefs[Keys.CLUSTER_THEME] = profile.theme.name
+            prefs[Keys.HUMOR_LEVEL] = profile.humorLevel.name
+        }
+    }
+
+    suspend fun updateBestZeroToHundredIfFaster(elapsedMs: Long) {
+        if (elapsedMs < 1500L || elapsedMs > 60_000L) return
+        context.yokKokpitDataStore.edit { prefs ->
+            val prev = prefs[Keys.BEST_ZERO_TO_HUNDRED_MS] ?: 0L
+            if (prev == 0L || elapsedMs < prev) {
+                prefs[Keys.BEST_ZERO_TO_HUNDRED_MS] = elapsedMs
+            }
+        }
+    }
+
+    suspend fun updateAllTimeTopSpeedIfHigher(speedMps: Float) {
+        if (speedMps < 1f) return
+        context.yokKokpitDataStore.edit { prefs ->
+            val prev = prefs[Keys.ALL_TIME_TOP_SPEED_MPS] ?: 0f
+            if (speedMps > prev) {
+                prefs[Keys.ALL_TIME_TOP_SPEED_MPS] = speedMps
+            }
+        }
     }
 
     suspend fun setDriverName(name: String, markWelcomeSeen: Boolean = true) {

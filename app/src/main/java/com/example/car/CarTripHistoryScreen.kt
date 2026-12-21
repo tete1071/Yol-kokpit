@@ -84,8 +84,26 @@ class CarTripHistoryScreen(carContext: CarContext) : Screen(carContext) {
         val unit = settings.speedUnit
         val listBuilder = ItemList.Builder()
         val accentColor = GaugeBitmapRenderer.accentColorFor(settings.gaugeStyle)
-        // Keep safely within typical Android Auto list limit (top 6 recent trips)
-        trips.take(6).forEach { trip ->
+
+        val totalDistStr = NavigationHelper.formatDistance(trips.sumOf { it.distanceMeters }, unit)
+        val topMps = maxOf(settings.allTimeTopSpeedMps, trips.maxOfOrNull { it.maxSpeedMps } ?: 0f)
+        val topStr = if (topMps >= 1f) "${NavigationHelper.formatSpeedInt(topMps, unit)} ${unit.label}" else "—"
+        val bestZeroHundred = settings.formattedBestZeroToHundred()
+        val recordBadge = CarIcon.Builder(
+            IconCompat.createWithBitmap(
+                GaugeBitmapRenderer.renderRowIconBadge(carContext, R.drawable.ic_car_gauge, "#FFD026")
+            )
+        ).build()
+        listBuilder.addItem(
+            Row.Builder()
+                .setTitle("Rekorlar · Toplam $totalDistStr")
+                .addText("En Yüksek: $topStr · En İyi 0–100: $bestZeroHundred")
+                .setImage(recordBadge, Row.IMAGE_TYPE_LARGE)
+                .build()
+        )
+
+        // Keep safely within typical Android Auto list limit (1 summary + 5 recent trips)
+        trips.take(5).forEach { trip ->
             val distStr = NavigationHelper.formatDistance(trip.distanceMeters, unit)
             val durStr = NavigationHelper.formatDurationMinutesTr(trip.durationSeconds)
             val maxStr = "${NavigationHelper.formatSpeedInt(trip.maxSpeedMps, unit)} ${unit.label}"
@@ -111,7 +129,7 @@ class CarTripHistoryScreen(carContext: CarContext) : Screen(carContext) {
         }
 
         return ListTemplate.Builder()
-            .setTitle("Geçmiş Yolculuklar (${trips.size})")
+            .setTitle("Geçmiş & Rekor (${trips.size})")
             .setHeaderAction(Action.BACK)
             .setSingleList(listBuilder.build())
             .build()

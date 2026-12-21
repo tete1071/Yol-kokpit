@@ -376,6 +376,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setClusterTheme(theme: com.example.data.ClusterTheme) {
+        viewModelScope.launch {
+            settingsRepo.setClusterTheme(theme)
+        }
+    }
+
+    fun setClusterLayoutMode(mode: com.example.data.ClusterLayoutMode) {
+        viewModelScope.launch {
+            settingsRepo.setClusterLayoutMode(mode)
+        }
+    }
+
+    fun applyDriveProfile(profile: com.example.data.DriveProfile) {
+        viewModelScope.launch {
+            settingsRepo.applyDriveProfile(profile)
+        }
+    }
+
+    fun resetZeroToHundred() {
+        telemetryRepo.resetZeroToHundred()
+    }
+
     fun resetTrip() {
         telemetryRepo.resetTrip()
     }

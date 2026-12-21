@@ -398,6 +398,10 @@ private fun YolKokpitAppRoot(viewModel: MainViewModel) {
                                 onKeepScreenOnChange = viewModel::setKeepScreenOn,
                                 onAutoRecordChange = viewModel::setAutoRecordOnCarConnect,
                                 onDayModeChange = viewModel::setDayModeEnabled,
+                                onGaugeStyleChange = viewModel::setGaugeStyle,
+                                onClusterThemeChange = viewModel::setClusterTheme,
+                                onClusterLayoutChange = viewModel::setClusterLayoutMode,
+                                onDriveProfileChange = viewModel::applyDriveProfile,
                                 onRequestLocationPermission = requestLocationPermissions
                             )
                         }

@@ -39,7 +39,10 @@ enum class TripState {
 
 enum class GaugeStyle(val displayName: String, val subtitle: String) {
     SPORT("Spor", "İbreli karbon kadran"),
+    GT_DUAL("GT Çift", "Hız + G-Force & Eğim"),
+    TRACK("Pist", "Dijital + 0–100 krono"),
     HUD("Dijital HUD", "Fütüristik çizgi bar"),
+    RETRO("Retro 80'ler", "Neon ufuk & analog"),
     CLASSIC("Klasik", "Amber analog kadran"),
     MINIMAL("Minimal", "Sade modern halka");
 
@@ -47,6 +50,89 @@ enum class GaugeStyle(val displayName: String, val subtitle: String) {
         val all = entries
         return all[(ordinal + 1) % all.size]
     }
+}
+
+enum class ClusterTheme(val displayName: String, val subtitle: String, val primaryHex: String, val secondaryHex: String) {
+    DYNAMIC("Dinamik", "Hıza göre renk geçişi", "#00D4FF", "#FFB800"),
+    GOLD("Altın", "Süper spor sarı", "#FFD026", "#FF9F1C"),
+    CYAN("Neon Mavi", "Elektrik turkuaz", "#00D4FF", "#38BDF8"),
+    CRIMSON("Yarış Kırmızı", "Agresif RS/M kırmızı", "#FF3B4E", "#FF7849"),
+    EMERALD("Zümrüt", "Eko & ferah yeşil", "#2EE59D", "#00D4FF"),
+    NIGHT_AMBER("Gece Amber", "Göz yormayan sıcak", "#FF9F1C", "#FFB020");
+
+    fun next(): ClusterTheme {
+        val all = entries
+        return all[(ordinal + 1) % all.size]
+    }
+}
+
+enum class ClusterLayoutMode(val displayName: String, val subtitle: String) {
+    CLASSIC_CENTER("Kadran", "Merkez kadran + kartlar"),
+    SPLIT_MAP("Canlı Harita", "Kadran + sokak haritası"),
+    ECO_SCORE("Eko & Skor", "Sürüş puanı & akıcılık"),
+    TRIP_COMPUTER("Yol Bilgisayarı", "Tüm metrikler & rakım");
+
+    fun next(): ClusterLayoutMode {
+        val all = entries
+        return all[(ordinal + 1) % all.size]
+    }
+}
+
+enum class DriveProfile(
+    val displayName: String,
+    val subtitle: String,
+    val layoutMode: ClusterLayoutMode,
+    val gaugeStyle: GaugeStyle,
+    val theme: ClusterTheme,
+    val humorLevel: HumorLevel
+) {
+    CITY(
+        displayName = "Şehir İçi",
+        subtitle = "Canlı Harita + Esprili",
+        layoutMode = ClusterLayoutMode.SPLIT_MAP,
+        gaugeStyle = GaugeStyle.MINIMAL,
+        theme = ClusterTheme.CYAN,
+        humorLevel = HumorLevel.WITTY
+    ),
+    HIGHWAY(
+        displayName = "Uzun Yol",
+        subtitle = "Yol Bilgisayarı + Samimi",
+        layoutMode = ClusterLayoutMode.TRIP_COMPUTER,
+        gaugeStyle = GaugeStyle.CLASSIC,
+        theme = ClusterTheme.NIGHT_AMBER,
+        humorLevel = HumorLevel.FRIENDLY
+    ),
+    PERFORMANCE(
+        displayName = "Performans",
+        subtitle = "GT Çift + 0–100 & Kırmızı",
+        layoutMode = ClusterLayoutMode.CLASSIC_CENTER,
+        gaugeStyle = GaugeStyle.GT_DUAL,
+        theme = ClusterTheme.CRIMSON,
+        humorLevel = HumorLevel.WITTY
+    ),
+    ECO(
+        displayName = "Eko",
+        subtitle = "Sürüş Skoru + Usta Şoför",
+        layoutMode = ClusterLayoutMode.ECO_SCORE,
+        gaugeStyle = GaugeStyle.HUD,
+        theme = ClusterTheme.EMERALD,
+        humorLevel = HumorLevel.MASTER
+    )
+}
+
+enum class ZeroToHundredState {
+    READY,
+    TIMING,
+    DONE
+}
+
+data class WeatherSnapshot(
+    val tempC: Float,
+    val weatherCode: Int,
+    val conditionTr: String,
+    val updatedAtMs: Long = System.currentTimeMillis()
+) {
+    fun shortLabel(): String = "${tempC.toInt()}°C · $conditionTr"
 }
 
 data class RoutePoint(
@@ -164,7 +250,15 @@ data class DriveTelemetry(
     val hardBrakeCount: Int = 0,
     val hardAccelCount: Int = 0,
     val elevationGainMeters: Double = 0.0,
-    val maxSlopePercent: Float = 0f
+    val maxSlopePercent: Float = 0f,
+    val lateralG: Float = 0f,
+    val longitudinalG: Float = 0f,
+    val zeroToHundredState: ZeroToHundredState = ZeroToHundredState.READY,
+    val zeroToHundredElapsedMs: Long = 0L,
+    val zeroToHundredLastMs: Long? = null,
+    val drivingScore: Int = 100,
+    val breakReminderActive: Boolean = false,
+    val weather: WeatherSnapshot? = null
 ) {
     val averageSpeedMps: Double
         get() = if (elapsedSeconds > 0L) distanceMeters / elapsedSeconds.toDouble() else 0.0
@@ -189,6 +283,19 @@ data class DriveTelemetry(
         val normalized = (((deg % 360f) + 360f) % 360f).toInt()
         return "${normalized}°"
     }
+
+    fun formattedZeroToHundred(): String {
+        val ms = when (zeroToHundredState) {
+            ZeroToHundredState.TIMING -> zeroToHundredElapsedMs
+            ZeroToHundredState.DONE -> zeroToHundredLastMs ?: zeroToHundredElapsedMs
+            ZeroToHundredState.READY -> zeroToHundredLastMs ?: 0L
+        }
+        return if (ms > 0L) {
+            String.format(java.util.Locale("tr", "TR"), "%.2f sn", ms / 1000f)
+        } else {
+            "—"
+        }
+    }
 }
 
 data class SavedShortcut(
@@ -206,6 +313,11 @@ data class AppSettings(
     val dayModeEnabled: Boolean = false,
     val autoRecordOnCarConnect: Boolean = true,
     val gaugeStyle: GaugeStyle = GaugeStyle.SPORT,
+    val clusterTheme: ClusterTheme = ClusterTheme.DYNAMIC,
+    val clusterLayoutMode: ClusterLayoutMode = ClusterLayoutMode.CLASSIC_CENTER,
+    val driveProfile: DriveProfile = DriveProfile.PERFORMANCE,
+    val bestZeroToHundredMs: Long = 0L,
+    val allTimeTopSpeedMps: Float = 0f,
     val driverName: String = "",
     val hasSeenWelcomePrompt: Boolean = false,
     val assistantVoiceEnabled: Boolean = true,
@@ -217,6 +329,14 @@ data class AppSettings(
 ) {
     val allShortcuts: List<SavedShortcut>
         get() = listOf(homeShortcut, workShortcut, favoriteShortcut)
+
+    fun formattedBestZeroToHundred(): String {
+        return if (bestZeroToHundredMs > 0L) {
+            String.format(java.util.Locale("tr", "TR"), "%.2f sn", bestZeroToHundredMs / 1000f)
+        } else {
+            "—"
+        }
+    }
 }
 
 data class PoiSubQuery(

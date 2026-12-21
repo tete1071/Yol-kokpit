@@ -78,7 +78,10 @@ object GaugeBitmapRenderer {
 
     fun accentColorFor(style: GaugeStyle): Int = when (style) {
         GaugeStyle.SPORT -> Color.parseColor("#FFD026")
+        GaugeStyle.GT_DUAL -> Color.parseColor("#FF3B4E")
+        GaugeStyle.TRACK -> Color.parseColor("#FFB020")
         GaugeStyle.HUD -> Color.parseColor("#00D4FF")
+        GaugeStyle.RETRO -> Color.parseColor("#FF2E88")
         GaugeStyle.CLASSIC -> Color.parseColor("#FF9F1C")
         GaugeStyle.MINIMAL -> Color.parseColor("#4EA8FF")
     }
@@ -108,13 +111,19 @@ object GaugeBitmapRenderer {
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         val bgColorTop = when (style) {
             GaugeStyle.SPORT -> Color.parseColor("#0A1019")
+            GaugeStyle.GT_DUAL -> Color.parseColor("#140B10")
+            GaugeStyle.TRACK -> Color.parseColor("#10141C")
             GaugeStyle.HUD -> Color.parseColor("#061318")
+            GaugeStyle.RETRO -> Color.parseColor("#1A0735")
             GaugeStyle.CLASSIC -> Color.parseColor("#130E08")
             GaugeStyle.MINIMAL -> Color.parseColor("#090E16")
         }
         val bgColorBottom = when (style) {
             GaugeStyle.SPORT -> Color.parseColor("#05080D")
+            GaugeStyle.GT_DUAL -> Color.parseColor("#070406")
+            GaugeStyle.TRACK -> Color.parseColor("#06080D")
             GaugeStyle.HUD -> Color.parseColor("#030A0E")
+            GaugeStyle.RETRO -> Color.parseColor("#090315")
             GaugeStyle.CLASSIC -> Color.parseColor("#080604")
             GaugeStyle.MINIMAL -> Color.parseColor("#060A10")
         }
@@ -124,7 +133,10 @@ object GaugeBitmapRenderer {
 
         val baseAccent = when (style) {
             GaugeStyle.SPORT -> Color.parseColor("#00D4FF")
+            GaugeStyle.GT_DUAL -> Color.parseColor("#FF3B4E")
+            GaugeStyle.TRACK -> Color.parseColor("#FFD026")
             GaugeStyle.HUD -> Color.parseColor("#2EE59D")
+            GaugeStyle.RETRO -> Color.parseColor("#FF2E88")
             GaugeStyle.CLASSIC -> Color.parseColor("#FFB020")
             GaugeStyle.MINIMAL -> Color.parseColor("#4EA8FF")
         }
@@ -146,7 +158,10 @@ object GaugeBitmapRenderer {
         val radius = size * 0.34f
         when (style) {
             GaugeStyle.SPORT -> drawSportDial(canvas, context, cx, cy, radius, fraction, limitFrac, activeColor, baseAccent, isOverLimit)
+            GaugeStyle.GT_DUAL -> drawSportDial(canvas, context, cx, cy, radius, fraction, limitFrac, activeColor, baseAccent, isOverLimit)
+            GaugeStyle.TRACK -> drawHudDial(canvas, context, cx, cy, radius, fraction, limitFrac, activeColor, baseAccent, telemetry.accelerationMps2)
             GaugeStyle.HUD -> drawHudDial(canvas, context, cx, cy, radius, fraction, limitFrac, activeColor, baseAccent, telemetry.accelerationMps2)
+            GaugeStyle.RETRO -> drawMinimalDial(canvas, cx, cy, radius, fraction, limitFrac, activeColor, isOverLimit)
             GaugeStyle.CLASSIC -> drawClassicDial(canvas, context, cx, cy, radius, fraction, limitFrac, activeColor, baseAccent, telemetry.distanceMeters, unit)
             GaugeStyle.MINIMAL -> drawMinimalDial(canvas, cx, cy, radius, fraction, limitFrac, activeColor, isOverLimit)
         }

@@ -69,7 +69,10 @@ fun SpeedometerGauge(
 
     val baseAccent = when (gaugeStyle) {
         GaugeStyle.SPORT -> MaterialTheme.colorScheme.primary
+        GaugeStyle.GT_DUAL -> accents.alertRed
+        GaugeStyle.TRACK -> accents.warningAmber
         GaugeStyle.HUD -> accents.connectedGreen
+        GaugeStyle.RETRO -> Color(0xFFFF2E88)
         GaugeStyle.CLASSIC -> accents.warningAmber
         GaugeStyle.MINIMAL -> Color(0xFF4EA8FF)
     }
@@ -106,7 +109,7 @@ fun SpeedometerGauge(
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             when (gaugeStyle) {
-                GaugeStyle.SPORT -> drawSportGauge(
+                GaugeStyle.SPORT, GaugeStyle.GT_DUAL -> drawSportGauge(
                     animatedFraction = animatedFraction,
                     limitFraction = limitFraction,
                     activeColor = activeColor,
@@ -116,7 +119,7 @@ fun SpeedometerGauge(
                     warningAmber = accents.warningAmber,
                     isOverLimit = isOverLimit
                 )
-                GaugeStyle.HUD -> drawHudGauge(
+                GaugeStyle.HUD, GaugeStyle.TRACK -> drawHudGauge(
                     animatedFraction = animatedFraction,
                     limitFraction = limitFraction,
                     activeColor = activeColor,
@@ -124,6 +127,14 @@ fun SpeedometerGauge(
                     warningAmber = accents.warningAmber,
                     alertRed = accents.alertRed,
                     accelMps2 = accelerationMps2
+                )
+                GaugeStyle.RETRO -> drawMinimalGauge(
+                    animatedFraction = animatedFraction,
+                    limitFraction = limitFraction,
+                    activeColor = activeColor,
+                    trackColor = trackColor,
+                    warningAmber = accents.warningAmber,
+                    isOverLimit = isOverLimit
                 )
                 GaugeStyle.CLASSIC -> drawClassicGauge(
                     animatedFraction = animatedFraction,

@@ -17,7 +17,10 @@ import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import com.example.R
+import com.example.data.ClusterLayoutMode
+import com.example.data.ClusterTheme
 import com.example.data.CoPilotMessage
+import com.example.data.DriveProfile
 import com.example.data.DriveTelemetry
 import com.example.data.GaugeStyle
 import com.example.data.GpsStatus
@@ -84,6 +87,11 @@ object WidescreenClusterRenderer {
         unit: SpeedUnit,
         speedLimit: Int,
         latestAiMessage: CoPilotMessage? = null,
+        clusterTheme: ClusterTheme = ClusterTheme.DYNAMIC,
+        layoutMode: ClusterLayoutMode = ClusterLayoutMode.CLASSIC_CENTER,
+        driveProfile: DriveProfile = DriveProfile.PERFORMANCE,
+        bestZeroToHundredMs: Long = 0L,
+        mapZoomOffset: Int = 0,
         width: Int = 960,
         height: Int = 520
     ): Bitmap {
@@ -102,9 +110,33 @@ object WidescreenClusterRenderer {
             unit = unit,
             speedLimit = speedLimit,
             latestAiMessage = latestAiMessage,
-            pulsePhase = 0.65f
+            pulsePhase = 0.65f,
+            clusterTheme = clusterTheme,
+            layoutMode = layoutMode,
+            driveProfile = driveProfile,
+            bestZeroToHundredMs = bestZeroToHundredMs,
+            mapZoomOffset = mapZoomOffset
         )
         return bitmap
+    }
+
+    private fun resolveThemeGlow(theme: ClusterTheme, style: GaugeStyle, speedFraction: Float): Int {
+        return when (theme) {
+            ClusterTheme.DYNAMIC -> when {
+                speedFraction < 0.35f -> ColorUtils.blendARGB(Color.parseColor("#00D4FF"), Color.parseColor("#2EE59D"), speedFraction / 0.35f)
+                speedFraction < 0.70f -> ColorUtils.blendARGB(Color.parseColor("#2EE59D"), Color.parseColor("#FFB800"), (speedFraction - 0.35f) / 0.35f)
+                else -> ColorUtils.blendARGB(Color.parseColor("#FFB800"), Color.parseColor("#FF3B4E"), ((speedFraction - 0.70f) / 0.30f).coerceIn(0f, 1f))
+            }
+            ClusterTheme.GOLD -> Color.parseColor("#FFD026")
+            ClusterTheme.CYAN -> Color.parseColor("#00D4FF")
+            ClusterTheme.CRIMSON -> Color.parseColor("#FF3B4E")
+            ClusterTheme.EMERALD -> Color.parseColor("#2EE59D")
+            ClusterTheme.NIGHT_AMBER -> Color.parseColor("#FF9F1C")
+        }.let { color ->
+            if (theme == ClusterTheme.DYNAMIC && style == GaugeStyle.CLASSIC && speedFraction < 0.1f) {
+                Color.parseColor("#FF9F1C")
+            } else color
+        }
     }
 
     fun drawCluster(
@@ -119,26 +151,34 @@ object WidescreenClusterRenderer {
         unit: SpeedUnit,
         speedLimit: Int,
         latestAiMessage: CoPilotMessage?,
-        pulsePhase: Float
+        pulsePhase: Float,
+        clusterTheme: ClusterTheme = ClusterTheme.DYNAMIC,
+        layoutMode: ClusterLayoutMode = ClusterLayoutMode.CLASSIC_CENTER,
+        driveProfile: DriveProfile = DriveProfile.PERFORMANCE,
+        bestZeroToHundredMs: Long = 0L,
+        mapZoomOffset: Int = 0
     ) {
         val dispFont = displayFont(context)
         val monFont = monoFont(context)
 
+        val maxScale = if (unit == SpeedUnit.KMH) 260f else 160f
+        val topBarScale = if (unit == SpeedUnit.KMH) 180f else 120f
+        val speedClamped = animatedSpeed.coerceIn(0f, maxScale)
+        val speedInt = speedClamped.toInt()
+        val isOverLimit = speedInt > speedLimit
+        val limitRatio = (speedClamped / speedLimit.coerceAtLeast(30).toFloat()).coerceIn(0f, 1.2f)
+        val themeGlow = resolveThemeGlow(clusterTheme, style, limitRatio.coerceIn(0f, 1f))
+        val activeAccent = if (isOverLimit) Color.parseColor("#FF3B4E") else themeGlow
+
         // 1. Full-screen deep obsidian background with subtle ambient glow
         canvas.drawColor(Color.parseColor("#06080C"))
-        val themeGlow = when (style) {
-            GaugeStyle.SPORT -> Color.parseColor("#FFB800")
-            GaugeStyle.HUD -> Color.parseColor("#00D4FF")
-            GaugeStyle.CLASSIC -> Color.parseColor("#FF9F1C")
-            GaugeStyle.MINIMAL -> Color.parseColor("#4EA8FF")
-        }
         val bgGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
                 fullWidth * 0.5f,
                 fullHeight * 0.50f,
                 max(fullWidth, fullHeight) * 0.55f,
                 intArrayOf(
-                    ColorUtils.setAlphaComponent(themeGlow, 28),
+                    ColorUtils.setAlphaComponent(activeAccent, if (isOverLimit) 46 else 28),
                     Color.parseColor("#070A0F"),
                     Color.parseColor("#05070A")
                 ),
@@ -147,6 +187,19 @@ object WidescreenClusterRenderer {
             )
         }
         canvas.drawRect(0f, 0f, fullWidth, fullHeight, bgGlow)
+
+        // Pulsing red safety border glow when exceeding speed limit
+        if (isOverLimit) {
+            val edgeAlpha = (60 + (110 * pulsePhase)).toInt().coerceIn(40, 175)
+            canvas.drawRect(
+                4f, 4f, fullWidth - 4f, fullHeight - 4f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = 10f
+                    color = ColorUtils.setAlphaComponent(Color.parseColor("#FF2B3D"), edgeAlpha)
+                }
+            )
+        }
 
         // Compute safe unobstructed layout box
         val safeLeft = safeArea?.left?.toFloat()?.takeIf { it >= 0f } ?: 0f
@@ -162,13 +215,6 @@ object WidescreenClusterRenderer {
         val bottom = safeBottom - padY
         val usableW = max(240f, right - left)
         val usableH = max(180f, bottom - top)
-
-        val maxScale = if (unit == SpeedUnit.KMH) 260f else 160f
-        val topBarScale = if (unit == SpeedUnit.KMH) 180f else 120f
-        val speedClamped = animatedSpeed.coerceIn(0f, maxScale)
-        val speedInt = speedClamped.toInt()
-        val isOverLimit = speedInt > speedLimit
-        val activeAccent = if (isOverLimit) Color.parseColor("#FF3B4E") else themeGlow
 
         // 2. Top Status Row: Digital Clock + GPS / Recording Badge
         val headerH = usableH * 0.125f
@@ -209,6 +255,37 @@ object WidescreenClusterRenderer {
             letterSpacing = 0.08f
         }
         canvas.drawText(statusText, dotX + headerH * 0.26f, headerBaseline - headerH * 0.08f, statusPaint)
+
+        // Optional break reminder badge (after 90m continuous driving) or weather + profile pill on header center-right
+        val weatherLabel = telemetry.weather?.shortLabel()
+        val chipText = when {
+            telemetry.breakReminderActive -> "☕ Mola Zamanı! (90+ dk)"
+            weatherLabel != null -> "$weatherLabel  ·  ${driveProfile.displayName}"
+            else -> "${driveProfile.displayName} · ${layoutMode.displayName}"
+        }
+        val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create(dispFont, Typeface.BOLD)
+            textSize = (headerH * 0.34f).coerceIn(11f, 22f)
+            color = if (telemetry.breakReminderActive) Color.parseColor("#FFD026") else Color.parseColor("#E2E8F0")
+            textAlign = Paint.Align.RIGHT
+        }
+        val chipX = right - usableW * 0.02f
+        val chipW = chipPaint.measureText(chipText) + 24f
+        val chipRect = RectF(chipX - chipW, top + headerH * 0.14f, chipX + 8f, top + headerH * 0.84f)
+        canvas.drawRoundRect(
+            chipRect, headerH * 0.34f, headerH * 0.34f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (telemetry.breakReminderActive) Color.argb(215, 66, 36, 10) else Color.argb(185, 16, 24, 34)
+            }
+        )
+        canvas.drawRoundRect(
+            chipRect, headerH * 0.34f, headerH * 0.34f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.style = Paint.Style.STROKE; strokeWidth = 1.5f
+                color = if (telemetry.breakReminderActive) Color.parseColor("#FFB020") else ColorUtils.setAlphaComponent(activeAccent, 110)
+            }
+        )
+        canvas.drawText(chipText, chipX - 6f, headerBaseline - headerH * 0.11f, chipPaint)
 
         // 3. Full-width Segmented Top Speed / RPM Strip
         val stripTop = top + headerH + usableH * 0.015f
@@ -344,103 +421,159 @@ object WidescreenClusterRenderer {
             canvas.drawCircle(ex, indCy, dotRadius, eqPaint)
         }
 
-        // 5. Middle Telemetry Zone: Left Wing Cards | Center Huge Carbon Gauge | Right Wing Cards
+        // 5. Middle Telemetry Zone — switches cleanly between 4 layouts!
         val midTop = scaleTopY + usableH * 0.025f
         val midBottom = bottomBarTop - usableH * 0.028f
         val midH = max(120f, midBottom - midTop)
         val midCy = (midTop + midBottom) / 2f
+        val midArea = RectF(left, midTop, right, midBottom)
 
-        val dialRadius = min(midH * 0.56f, usableW * 0.215f)
-        val dialCx = (left + right) / 2f
-        val wingGap = usableW * 0.032f
-        val sideCardW = max(100f, (dialCx - dialRadius - wingGap) - left)
-        val cardGapY = midH * 0.065f
-        val cardH = (midH - cardGapY) / 2f
+        when (layoutMode) {
+            ClusterLayoutMode.SPLIT_MAP -> {
+                ClusterLayouts.drawSplitMapLayout(
+                    context = context,
+                    canvas = canvas,
+                    dispFont = dispFont,
+                    monFont = monFont,
+                    area = midArea,
+                    telemetry = telemetry,
+                    animatedSpeed = speedClamped,
+                    maxScale = maxScale,
+                    speedLimit = speedLimit,
+                    unit = unit,
+                    accent = activeAccent,
+                    isOverLimit = isOverLimit,
+                    mapZoomOffset = mapZoomOffset,
+                    style = style
+                )
+            }
+            ClusterLayoutMode.ECO_SCORE -> {
+                ClusterLayouts.drawEcoScoreLayout(
+                    canvas = canvas,
+                    dispFont = dispFont,
+                    monFont = monFont,
+                    area = midArea,
+                    telemetry = telemetry,
+                    animatedSpeed = speedClamped,
+                    maxScale = maxScale,
+                    speedLimit = speedLimit,
+                    unit = unit,
+                    accent = activeAccent,
+                    isOverLimit = isOverLimit
+                )
+            }
+            ClusterLayoutMode.TRIP_COMPUTER -> {
+                ClusterLayouts.drawTripComputerLayout(
+                    canvas = canvas,
+                    dispFont = dispFont,
+                    monFont = monFont,
+                    area = midArea,
+                    telemetry = telemetry,
+                    animatedSpeed = speedClamped,
+                    maxScale = maxScale,
+                    speedLimit = speedLimit,
+                    unit = unit,
+                    accent = activeAccent,
+                    isOverLimit = isOverLimit
+                )
+            }
+            ClusterLayoutMode.CLASSIC_CENTER -> {
+                val dialRadius = min(midH * 0.56f, usableW * 0.215f)
+                val dialCx = (left + right) / 2f
+                val wingGap = usableW * 0.032f
+                val sideCardW = max(100f, (dialCx - dialRadius - wingGap) - left)
+                val cardGapY = midH * 0.065f
+                val cardH = (midH - cardGapY) / 2f
 
-        // Left cards: MESAFE & SÜRE
-        val distVal = telemetry.distanceMeters * unit.distanceFactorFromMeters
-        val distFormatted = String.format(Locale("tr", "TR"), "%.1f", distVal)
-        drawGlassMetricCard(
-            canvas, dispFont, monFont,
-            RectF(left, midTop, left + sideCardW, midTop + cardH),
-            label = "MESAFE",
-            value = distFormatted,
-            unit = unit.distanceLabel,
-            unitColor = Color.parseColor("#FF4D5E")
-        )
+                // Left cards: MESAFE & SÜRE
+                val distVal = telemetry.distanceMeters * unit.distanceFactorFromMeters
+                val distFormatted = String.format(Locale("tr", "TR"), "%.1f", distVal)
+                drawGlassMetricCard(
+                    canvas, dispFont, monFont,
+                    RectF(left, midTop, left + sideCardW, midTop + cardH),
+                    label = "MESAFE",
+                    value = distFormatted,
+                    unit = unit.distanceLabel,
+                    unitColor = Color.parseColor("#FF4D5E")
+                )
 
-        val durMinutes = telemetry.elapsedSeconds / 60L
-        val durSecs = telemetry.elapsedSeconds % 60L
-        val (durValue, durUnit) = if (durMinutes >= 60L) {
-            String.format(Locale.US, "%d:%02d", durMinutes / 60L, durMinutes % 60L) to "sa"
-        } else if (durMinutes > 0L) {
-            durMinutes.toString() to "dk"
-        } else if (telemetry.elapsedSeconds > 0L) {
-            durSecs.toString() to "sn"
-        } else {
-            "0" to "dk"
-        }
-        drawGlassMetricCard(
-            canvas, dispFont, monFont,
-            RectF(left, midTop + cardH + cardGapY, left + sideCardW, midBottom),
-            label = "SÜRE",
-            value = durValue,
-            unit = durUnit,
-            unitColor = Color.parseColor("#FF4D5E")
-        )
-
-        // Right cards: ORTALAMA & EN YÜKSEK
-        val avgValStr = if (telemetry.elapsedSeconds > 0L && telemetry.distanceMeters >= 5.0) {
-            val avg = telemetry.averageSpeedMps * unit.factorFromMps
-            String.format(Locale("tr", "TR"), "%.0f", avg)
-        } else "—"
-        val avgUnit = if (avgValStr == "—") "" else unit.label
-        drawGlassMetricCard(
-            canvas, dispFont, monFont,
-            RectF(right - sideCardW, midTop, right, midTop + cardH),
-            label = "ORTALAMA",
-            value = avgValStr,
-            unit = avgUnit,
-            unitColor = activeAccent
-        )
-
-        val maxValStr = if (telemetry.maxSpeedMps >= 0.5f) {
-            NavigationHelper.formatSpeedInt(telemetry.maxSpeedMps, unit).toString()
-        } else "—"
-        val maxUnit = if (maxValStr == "—") "" else unit.label
-        val maxOver = telemetry.maxSpeedMps * unit.factorFromMps > speedLimit
-        drawGlassMetricCard(
-            canvas, dispFont, monFont,
-            RectF(right - sideCardW, midTop + cardH + cardGapY, right, midBottom),
-            label = "EN YÜKSEK",
-            value = maxValStr,
-            unit = maxUnit,
-            unitColor = if (maxOver) Color.parseColor("#FF4D5E") else activeAccent,
-            valueColor = if (maxOver) Color.parseColor("#FF5C6C") else Color.parseColor("#F5F8FC")
-        )
-
-        // 6. Centerpiece Huge Dial (4 Switchable Styles!)
-        when (style) {
-            GaugeStyle.SPORT -> drawSupercarCarbonDial(canvas, dispFont, monFont, dialCx, midCy, dialRadius, speedClamped, maxScale, speedLimit, unit, activeAccent, isOverLimit)
-            GaugeStyle.HUD -> drawWidescreenHudDial(canvas, dispFont, monFont, dialCx, midCy, dialRadius, speedClamped, maxScale, speedLimit, unit, activeAccent, telemetry.accelerationMps2)
-            GaugeStyle.CLASSIC -> drawWidescreenClassicDial(canvas, dispFont, monFont, dialCx, midCy, dialRadius, speedClamped, maxScale, speedLimit, unit, activeAccent, distVal)
-            GaugeStyle.MINIMAL -> drawWidescreenMinimalDial(canvas, dispFont, monFont, dialCx, midCy, dialRadius, speedClamped, maxScale, speedLimit, unit, activeAccent)
-        }
-
-        // 4 subtle page indicator dots right under the dial indicating active gauge style
-        val dotsY = min(midBottom - 4f, midCy + dialRadius * 0.86f)
-        val dotGap = (dialRadius * 0.105f).coerceIn(10f, 18f)
-        val totalDotsW = dotGap * (GaugeStyle.entries.size - 1)
-        GaugeStyle.entries.forEachIndexed { idx, gs ->
-            val dx = dialCx - totalDotsW / 2f + idx * dotGap
-            val selected = gs == style
-            canvas.drawCircle(
-                dx, dotsY,
-                if (selected) 5.5f else 3.8f,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = if (selected) Color.parseColor("#FF4D5E") else Color.parseColor("#475569")
+                val durMinutes = telemetry.elapsedSeconds / 60L
+                val durSecs = telemetry.elapsedSeconds % 60L
+                val (durValue, durUnit) = if (durMinutes >= 60L) {
+                    String.format(Locale.US, "%d:%02d", durMinutes / 60L, durMinutes % 60L) to "sa"
+                } else if (durMinutes > 0L) {
+                    durMinutes.toString() to "dk"
+                } else if (telemetry.elapsedSeconds > 0L) {
+                    durSecs.toString() to "sn"
+                } else {
+                    "0" to "dk"
                 }
-            )
+                drawGlassMetricCard(
+                    canvas, dispFont, monFont,
+                    RectF(left, midTop + cardH + cardGapY, left + sideCardW, midBottom),
+                    label = "SÜRE",
+                    value = durValue,
+                    unit = durUnit,
+                    unitColor = Color.parseColor("#FF4D5E")
+                )
+
+                // Right cards: ORTALAMA & EN YÜKSEK
+                val avgValStr = if (telemetry.elapsedSeconds > 0L && telemetry.distanceMeters >= 5.0) {
+                    val avg = telemetry.averageSpeedMps * unit.factorFromMps
+                    String.format(Locale("tr", "TR"), "%.0f", avg)
+                } else "—"
+                val avgUnit = if (avgValStr == "—") "" else unit.label
+                drawGlassMetricCard(
+                    canvas, dispFont, monFont,
+                    RectF(right - sideCardW, midTop, right, midTop + cardH),
+                    label = "ORTALAMA",
+                    value = avgValStr,
+                    unit = avgUnit,
+                    unitColor = activeAccent
+                )
+
+                val maxValStr = if (telemetry.maxSpeedMps >= 0.5f) {
+                    NavigationHelper.formatSpeedInt(telemetry.maxSpeedMps, unit).toString()
+                } else "—"
+                val maxUnit = if (maxValStr == "—") "" else unit.label
+                val maxOver = telemetry.maxSpeedMps * unit.factorFromMps > speedLimit
+                drawGlassMetricCard(
+                    canvas, dispFont, monFont,
+                    RectF(right - sideCardW, midTop + cardH + cardGapY, right, midBottom),
+                    label = "EN YÜKSEK",
+                    value = maxValStr,
+                    unit = maxUnit,
+                    unitColor = if (maxOver) Color.parseColor("#FF4D5E") else activeAccent,
+                    valueColor = if (maxOver) Color.parseColor("#FF5C6C") else Color.parseColor("#F5F8FC")
+                )
+
+                // 6. Centerpiece Huge Dial (7 Switchable Styles!)
+                when (style) {
+                    GaugeStyle.SPORT -> drawSupercarCarbonDial(canvas, dispFont, monFont, dialCx, midCy, dialRadius, speedClamped, maxScale, speedLimit, unit, activeAccent, isOverLimit)
+                    GaugeStyle.GT_DUAL -> ClusterDials.drawGtDualDial(canvas, dispFont, monFont, dialCx, midCy, dialRadius, speedClamped, maxScale, speedLimit, unit, activeAccent, isOverLimit, telemetry)
+                    GaugeStyle.TRACK -> ClusterDials.drawTrackRallyDial(canvas, dispFont, monFont, dialCx, midCy, dialRadius, speedClamped, maxScale, speedLimit, unit, activeAccent, isOverLimit, telemetry, bestZeroToHundredMs)
+                    GaugeStyle.HUD -> drawWidescreenHudDial(canvas, dispFont, monFont, dialCx, midCy, dialRadius, speedClamped, maxScale, speedLimit, unit, activeAccent, telemetry.accelerationMps2)
+                    GaugeStyle.RETRO -> ClusterDials.drawRetroSynthDial(canvas, dispFont, monFont, dialCx, midCy, dialRadius, speedClamped, maxScale, speedLimit, unit, activeAccent, isOverLimit)
+                    GaugeStyle.CLASSIC -> drawWidescreenClassicDial(canvas, dispFont, monFont, dialCx, midCy, dialRadius, speedClamped, maxScale, speedLimit, unit, activeAccent, distVal)
+                    GaugeStyle.MINIMAL -> drawWidescreenMinimalDial(canvas, dispFont, monFont, dialCx, midCy, dialRadius, speedClamped, maxScale, speedLimit, unit, activeAccent)
+                }
+
+                // Subtle page indicator dots right under the dial indicating active gauge style
+                val dotsY = min(midBottom - 4f, midCy + dialRadius * 0.88f)
+                val dotGap = (dialRadius * 0.088f).coerceIn(9f, 16f)
+                val totalDotsW = dotGap * (GaugeStyle.entries.size - 1)
+                GaugeStyle.entries.forEachIndexed { idx, gs ->
+                    val dx = dialCx - totalDotsW / 2f + idx * dotGap
+                    val selected = gs == style
+                    canvas.drawCircle(
+                        dx, dotsY,
+                        if (selected) 5.2f else 3.5f,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = if (selected) activeAccent else Color.parseColor("#475569")
+                        }
+                    )
+                }
+            }
         }
     }
 

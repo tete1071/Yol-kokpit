@@ -194,28 +194,60 @@ fun TripsScreen(
                     item {
                         val totalDistance = trips.sumOf { it.distanceMeters }
                         val totalSeconds = trips.sumOf { it.durationSeconds }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            SummaryStatPill(
-                                label = "YOLCULUK",
-                                value = "${trips.size}",
-                                accent = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(0.85f)
-                            )
-                            SummaryStatPill(
-                                label = "TOPLAM KM",
-                                value = NavigationHelper.formatDistance(totalDistance, unit),
-                                accent = accents.connectedGreen,
-                                modifier = Modifier.weight(1.25f)
-                            )
-                            SummaryStatPill(
-                                label = "TOPLAM SÜRE",
-                                value = NavigationHelper.formatDurationMinutesTr(totalSeconds),
-                                accent = accents.warningAmber,
-                                modifier = Modifier.weight(1.2f)
-                            )
+                        val longestMeters = trips.maxOfOrNull { it.distanceMeters } ?: 0.0
+                        val topSpeedMps = maxOf(
+                            uiState.settings.allTimeTopSpeedMps,
+                            trips.maxOfOrNull { it.maxSpeedMps } ?: 0f
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                SummaryStatPill(
+                                    label = "YOLCULUK",
+                                    value = "${trips.size}",
+                                    accent = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(0.85f)
+                                )
+                                SummaryStatPill(
+                                    label = "TOPLAM KM",
+                                    value = NavigationHelper.formatDistance(totalDistance, unit),
+                                    accent = accents.connectedGreen,
+                                    modifier = Modifier.weight(1.25f)
+                                )
+                                SummaryStatPill(
+                                    label = "TOPLAM SÜRE",
+                                    value = NavigationHelper.formatDurationMinutesTr(totalSeconds),
+                                    accent = accents.warningAmber,
+                                    modifier = Modifier.weight(1.2f)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                SummaryStatPill(
+                                    label = "EN UZUN",
+                                    value = NavigationHelper.formatDistance(longestMeters, unit),
+                                    accent = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                SummaryStatPill(
+                                    label = "EN YÜKSEK",
+                                    value = if (topSpeedMps >= 1f) {
+                                        "${NavigationHelper.formatSpeedInt(topSpeedMps, unit)} ${unit.label}"
+                                    } else "—",
+                                    accent = accents.alertRed,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                SummaryStatPill(
+                                    label = "EN İYİ 0–100",
+                                    value = uiState.settings.formattedBestZeroToHundred(),
+                                    accent = accents.connectedGreen,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
 

@@ -382,7 +382,10 @@ fun CockpitScreen(
                     val selected = settings.gaugeStyle == style
                     val chipAccent = when (style) {
                         GaugeStyle.SPORT -> MaterialTheme.colorScheme.primary
+                        GaugeStyle.GT_DUAL -> accents.alertRed
+                        GaugeStyle.TRACK -> accents.warningAmber
                         GaugeStyle.HUD -> accents.connectedGreen
+                        GaugeStyle.RETRO -> Color(0xFFFF2E88)
                         GaugeStyle.CLASSIC -> accents.warningAmber
                         GaugeStyle.MINIMAL -> Color(0xFF4EA8FF)
                     }
