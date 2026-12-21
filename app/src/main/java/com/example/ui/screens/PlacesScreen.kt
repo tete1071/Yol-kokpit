@@ -75,6 +75,7 @@ fun PlacesScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val navErrorText = stringResource(R.string.car_nav_error)
     val accents = LocalCockpitAccents.current
     val scrollState = rememberScrollState()
     var editingShortcut by remember { mutableStateOf<SavedShortcut?>(null) }
@@ -84,7 +85,7 @@ fun PlacesScreen(
         if (!ok) {
             Toast.makeText(
                 context,
-                context.getString(R.string.car_nav_error),
+                navErrorText,
                 Toast.LENGTH_SHORT
             ).show()
         }
