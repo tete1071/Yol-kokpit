@@ -41,9 +41,9 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Draws a real dark-themed street map (OpenStreetMap data via CartoDB Dark Matter)
- * with the recorded GPS route overlaid as a speed-colored neon track.
- * Gracefully falls back to a sleek carbon tactical grid when offline.
+ * Draws a real bright street map (OpenStreetMap / CartoDB Voyager)
+ * with the recorded GPS route overlaid as a high-contrast speed-colored track.
+ * Gracefully falls back to a light map grid when loading or offline.
  */
 @Composable
 fun RoutePathCanvas(
@@ -59,13 +59,13 @@ fun RoutePathCanvas(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val borderColor = if (isLiveRecording) Color(0xFFFF4D5E).copy(alpha = 0.72f) else Color(0xFF28394D)
+    val borderColor = if (isLiveRecording) Color(0xFFFF4D5E).copy(alpha = 0.8f) else Color(0xFF94A3B8).copy(alpha = 0.45f)
     var tileRevision by remember { mutableIntStateOf(0) }
 
     BoxWithConstraints(
         modifier = modifier
             .clip(RoundedCornerShape(cornerRadius))
-            .background(Color(0xFF0A1018))
+            .background(Color(0xFFE8ECEF))
             .border(1.dp, borderColor, RoundedCornerShape(cornerRadius)),
         contentAlignment = Alignment.Center
     ) {
@@ -117,10 +117,10 @@ fun RoutePathCanvas(
                 }
             }
 
-            // Sleek tactical fallback grid when tiles are loading or offline
+            // Light map grid fallback while tiles are loading or offline
             if (!drewAnyTile) {
                 val gridStep = 44f
-                val gridColor = Color(0xFF172536)
+                val gridColor = Color(0xFFD3DCE6)
                 var gx = gridStep
                 while (gx < size.width) {
                     drawLine(gridColor, Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 1f)
@@ -131,9 +131,6 @@ fun RoutePathCanvas(
                     drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f)
                     gy += gridStep
                 }
-            } else {
-                // Slight dim tint so the neon speed-colored route pops clearly over street labels
-                drawRect(color = Color(0x28060B12))
             }
 
             if (points.size < 2) {
@@ -205,27 +202,27 @@ fun RoutePathCanvas(
             }
             val sw = strokeWidth.toPx()
 
-            // Dark casing + outer neon glow for crisp readability over real roads
+            // Crisp dark shadow + white casing so route pops clearly over bright real roads
             drawPath(
                 path = fullPath,
-                color = Color(0xAA05080E),
-                style = Stroke(width = sw * 2.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                color = Color(0x550F172A),
+                style = Stroke(width = sw * 2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
             drawPath(
                 path = fullPath,
-                color = Color(0x4000D4FF),
-                style = Stroke(width = sw * 2.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                color = Color(0xF0FFFFFF),
+                style = Stroke(width = sw * 1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
 
-            // Speed-colored route segments
+            // High-contrast speed-colored route segments on bright map
             val peak = max(points.maxOf { it.speedMps }, 12f)
             for (i in 0 until points.lastIndex) {
                 val speedFrac = (((points[i].speedMps + points[i + 1].speedMps) / 2f) / peak).coerceIn(0f, 1f)
                 val segColor = when {
-                    speedFrac < 0.35f -> Color(0xFF2EE59D)
-                    speedFrac < 0.70f -> Color(0xFF00D4FF)
-                    speedFrac < 0.90f -> Color(0xFFFFD026)
-                    else -> Color(0xFFFF4D5E)
+                    speedFrac < 0.35f -> Color(0xFF059669)
+                    speedFrac < 0.70f -> Color(0xFF0284C7)
+                    speedFrac < 0.90f -> Color(0xFFD97706)
+                    else -> Color(0xFFDC2626)
                 }
                 drawLine(
                     color = segColor,
@@ -238,12 +235,12 @@ fun RoutePathCanvas(
 
             val startPt = projected.first()
             val endPt = projected.last()
-            drawCircle(Color(0x552EE59D), radius = sw * 2.1f, center = startPt)
-            drawCircle(Color(0xFF2EE59D), radius = sw * 1.35f, center = startPt)
+            drawCircle(Color.White, radius = sw * 1.85f, center = startPt)
+            drawCircle(Color(0xFF059669), radius = sw * 1.35f, center = startPt)
             drawCircle(Color.White, radius = sw * 0.55f, center = startPt)
 
-            drawCircle(Color(0x55FF4D5E), radius = sw * 2.2f, center = endPt)
-            drawCircle(Color(0xFFFF4D5E), radius = sw * 1.4f, center = endPt)
+            drawCircle(Color.White, radius = sw * 1.9f, center = endPt)
+            drawCircle(Color(0xFFDC2626), radius = sw * 1.4f, center = endPt)
             drawCircle(Color.White, radius = sw * 0.55f, center = endPt)
         }
 

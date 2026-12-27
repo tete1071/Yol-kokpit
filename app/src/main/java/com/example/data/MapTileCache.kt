@@ -66,16 +66,16 @@ data class MapViewport(
 }
 
 /**
- * Lightweight zero-dependency dark street map tile cache using CartoDB Dark Matter
- * (OpenStreetMap data) with memory + disk caching and graceful offline fallback.
+ * Lightweight zero-dependency real street map tile cache using OpenStreetMap
+ * and CartoDB Voyager (bright road map) with memory + disk caching and offline fallback.
  */
 object MapTileCache {
 
     private const val TILE_SIZE = 256.0
     private const val MAX_ZOOM = 17
     private const val MIN_ZOOM = 5
-    private const val MAX_MEMORY_TILES = 72
-    private const val USER_AGENT = "YolKokpit/5.0 (Android Auto Route Logger)"
+    private const val MAX_MEMORY_TILES = 84
+    private const val USER_AGENT = "YolKokpit/9.0 (Android Auto Route Logger)"
 
     private val memoryCache = LruCache<String, Bitmap>(MAX_MEMORY_TILES)
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
@@ -188,9 +188,9 @@ object MapTileCache {
         if (!inFlight.add(key.cacheKey)) return@withContext null
         try {
             val urls = listOf(
-                "https://a.basemaps.cartocdn.com/dark_all/${key.z}/${key.x}/${key.y}.png",
-                "https://b.basemaps.cartocdn.com/dark_all/${key.z}/${key.x}/${key.y}.png",
-                "https://tile.openstreetmap.org/${key.z}/${key.x}/${key.y}.png"
+                "https://tile.openstreetmap.org/${key.z}/${key.x}/${key.y}.png",
+                "https://a.basemaps.cartocdn.com/rastertiles/voyager/${key.z}/${key.x}/${key.y}.png",
+                "https://b.basemaps.cartocdn.com/rastertiles/voyager/${key.z}/${key.x}/${key.y}.png"
             )
             for (urlStr in urls) {
                 val bytes = downloadBytes(urlStr) ?: continue
@@ -247,7 +247,7 @@ object MapTileCache {
     }
 
     private fun tileFile(context: Context, key: MapTileKey): File {
-        val dir = File(context.cacheDir, "map_tiles")
+        val dir = File(context.cacheDir, "map_tiles_light_v2")
         return File(dir, "${key.cacheKey}.png")
     }
 }

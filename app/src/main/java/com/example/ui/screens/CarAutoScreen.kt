@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Cable
 import androidx.compose.material.icons.rounded.DeveloperMode
@@ -84,7 +83,6 @@ private sealed interface PreviewTemplate {
     data object CockpitPane : PreviewTemplate
     data object GridHome : PreviewTemplate
     data class CategoryList(val category: PoiCategory) : PreviewTemplate
-    data object AssistantPane : PreviewTemplate
     data object SavedList : PreviewTemplate
     data object TripPane : PreviewTemplate
 }
@@ -284,7 +282,6 @@ fun CarAutoScreen(
                                 PreviewTemplate.CockpitPane -> stringResource(R.string.car_home_title)
                                 PreviewTemplate.GridHome -> "YolKokpit Menü"
                                 is PreviewTemplate.CategoryList -> s.category.title
-                                PreviewTemplate.AssistantPane -> stringResource(R.string.car_cat_assistant)
                                 PreviewTemplate.SavedList -> stringResource(R.string.car_cat_saved)
                                 PreviewTemplate.TripPane -> stringResource(R.string.car_trip_title)
                             }
@@ -408,8 +405,8 @@ fun CarAutoScreen(
                                 Triple("Otopark", Icons.Rounded.LocalParking, MaterialTheme.colorScheme.primary) to {
                                     previewScreen = PreviewTemplate.CategoryList(YolKokpitCatalog.categories[2])
                                 },
-                                Triple("Asistan", Icons.Rounded.AutoAwesome, MaterialTheme.colorScheme.primary) to {
-                                    previewScreen = PreviewTemplate.AssistantPane
+                                Triple("Kafe & Mola", Icons.Rounded.LocalCafe, accents.connectedGreen) to {
+                                    previewScreen = PreviewTemplate.CategoryList(YolKokpitCatalog.categories[3])
                                 },
                                 Triple("Kayıtlı", Icons.Rounded.Star, accents.warningAmber) to {
                                     previewScreen = PreviewTemplate.SavedList
@@ -492,32 +489,6 @@ fun CarAutoScreen(
                                             )
                                         }
                                     }
-                                }
-                            }
-                        }
-
-                        PreviewTemplate.AssistantPane -> {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFF18202C),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = uiState.assistant.latestMessage?.eventType?.titleTr
-                                            ?: stringResource(R.string.car_assistant_title),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = uiState.assistant.latestMessage?.text
-                                            ?: "Hoş geldin! Araç ekranından tek dokunuşla esprili karşılama veya trafik yorumu alabilirsin.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = Color(0xFFCBD5E1)
-                                    )
                                 }
                             }
                         }

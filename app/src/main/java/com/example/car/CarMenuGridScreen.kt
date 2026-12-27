@@ -174,14 +174,14 @@ class CarMenuGridScreen(carContext: CarContext) : Screen(carContext) {
                 .build()
         )
 
-        // 6. AI Co-Pilot Assistant
+        // 6. Saved Places & Quick Routes
         gridBuilder.addItem(
             GridItem.Builder()
-                .setTitle(carContext.getString(R.string.car_cat_assistant))
-                .setText(settings.humorLevel.displayName)
-                .setImage(tileIcon(R.drawable.ic_car_assistant, "#C084FC"), GridItem.IMAGE_TYPE_LARGE)
+                .setTitle(carContext.getString(R.string.car_cat_saved))
+                .setText(if (savedPlacesCount > 0) "$savedPlacesCount kayıtlı yer" else "Ev, İş & Favori")
+                .setImage(tileIcon(R.drawable.ic_car_saved, "#2EE59D"), GridItem.IMAGE_TYPE_LARGE)
                 .setOnClickListener {
-                    screenManager.push(CarAssistantScreen(carContext))
+                    screenManager.push(CarSavedPlacesScreen(carContext))
                 }
                 .build()
         )

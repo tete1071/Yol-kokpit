@@ -25,7 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
@@ -92,7 +92,6 @@ fun CockpitScreen(
     onToggleHud: () -> Unit,
     onExitHud: () -> Unit,
     onOpenCarHub: () -> Unit,
-    onOpenAssistant: () -> Unit,
     onOpenTripsHistory: () -> Unit,
     onSpeakText: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -255,22 +254,20 @@ fun CockpitScreen(
                 )
             }
 
-            // Compact AI Co-Pilot Banner
+            // Compact read-only Voice Announcement Banner (greeting, farewell, road, car & weather)
             val bannerText = when {
-                uiState.assistant.streamingText.isNotBlank() -> uiState.assistant.streamingText
                 uiState.assistant.latestMessage != null -> uiState.assistant.latestMessage.text
-                settings.driverName.isNotBlank() -> "Merhaba ${settings.driverName}! Yolda keyifli sürüşler için asistanın hazır."
-                else -> "Hoş geldin! Esprili sürüş yorumları için asistanına dokun."
+                settings.driverName.isNotBlank() -> "Merhaba ${settings.driverName}. Yol, araç ve hava durumu bildirimleri hazır."
+                else -> "Hoş geldiniz. Yol, araç ve hava durumu bildirimleri hazır."
             }
             Surface(
-                onClick = onOpenAssistant,
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
                 modifier = Modifier
                     .padding(top = 12.dp)
                     .fillMaxWidth()
-                    .testTag("cockpit_assistant_banner")
+                    .testTag("cockpit_announcement_banner")
             ) {
                 Row(
                     modifier = Modifier
@@ -289,7 +286,7 @@ fun CockpitScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
+                            imageVector = Icons.Rounded.Campaign,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
@@ -299,7 +296,7 @@ fun CockpitScreen(
                         Text(
                             text = uiState.assistant.activeEvent?.titleTr
                                 ?: uiState.assistant.latestMessage?.eventType?.titleTr
-                                ?: "Yol Asistanı",
+                                ?: "Sesli Bildirim",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )

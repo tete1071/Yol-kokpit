@@ -1,27 +1,20 @@
 package com.example.ui
 
 import android.app.Application
-import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.ai.CoPilotAiRepository
-import com.example.ai.VoiceAssistantManager
+import com.example.ai.DriveAnnouncer
 import com.example.data.AppSettings
 import com.example.data.CoPilotMessage
 import com.example.data.DriveTelemetry
 import com.example.data.DriveTelemetryRepository
 import com.example.data.DrivingEventType
 import com.example.data.GaugeStyle
-import com.example.data.HumorLevel
 import com.example.data.NavigationHelper
 import com.example.data.SettingsRepository
 import com.example.data.SpeedUnit
-import com.example.data.TrafficEvaluation
 import com.example.data.TripHistoryRepository
 import com.example.data.db.TripEntity
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,18 +23,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-private const val TAG = "MainViewModel"
-
 data class AssistantUiState(
-    val isGenerating: Boolean = false,
     val activeEvent: DrivingEventType? = null,
-    val streamingText: String = "",
     val latestMessage: CoPilotMessage? = null,
-    val errorMessage: String? = null,
-    val history: List<CoPilotMessage> = emptyList(),
-    val isTrafficLoading: Boolean = false,
-    val trafficEvaluation: TrafficEvaluation? = null,
-    val trafficError: String? = null,
     val isSpeaking: Boolean = false
 )
 
@@ -60,21 +44,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepo = SettingsRepository.getInstance(application)
     private val tripHistoryRepo = TripHistoryRepository.getInstance(application)
     private val cloudSyncManager = com.example.cloud.CloudSyncManager.getInstance(application)
-    private val aiRepo = CoPilotAiRepository.getInstance()
-    private val voiceConversation = com.example.ai.VoiceConversationManager.getInstance(application)
-    private val voiceManager = voiceConversation.ttsManager
+    private val announcer = DriveAnnouncer.getInstance(application)
 
     private val hudMode = MutableStateFlow(false)
     private val settingsLoaded = MutableStateFlow(false)
     private val assistantState = MutableStateFlow(AssistantUiState())
-    private var commentaryJob: Job? = null
-    private var trafficJob: Job? = null
-    private var overSpeedLastCommentMs = 0L
+    private var overSpeedLastAnnounceMs = 0L
+    private var breakReminderAnnouncedForTrip = false
     private var autoGreetedThisSession = false
     private var currentSettings = AppSettings()
 
     val autoSavedNotifications = telemetryRepo.autoSavedNotifications
-    val voiceChatState = voiceConversation.state
     val cloudSyncState = cloudSyncManager.syncState
 
     val uiState: StateFlow<MainUiState> = combine(
@@ -112,9 +92,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 currentSettings = settings
                 if (!settingsLoaded.value) {
                     settingsLoaded.value = true
-                    if (settings.hasSeenWelcomePrompt && settings.driverName.isNotBlank() && !autoGreetedThisSession) {
+                    if (settings.hasSeenWelcomePrompt && !autoGreetedThisSession) {
                         autoGreetedThisSession = true
-                        requestAssistantCommentary(DrivingEventType.WELCOME, isManualPreview = false)
+                        if (announcer.shouldAnnounceWelcome()) {
+                            publishAnnouncement(DrivingEventType.WELCOME)
+                        }
                     }
                 } else {
                     cloudSyncManager.scheduleSettingsPush(settings)
@@ -122,195 +104,117 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+        // Keep UI announcement banner synchronized with background car connect/disconnect messages
         viewModelScope.launch {
-            voiceManager.isSpeaking.collect { speaking ->
+            telemetryRepo.latestAssistantMessage.collect { msg ->
+                if (msg != null) {
+                    assistantState.update {
+                        it.copy(
+                            activeEvent = msg.eventType,
+                            latestMessage = msg
+                        )
+                    }
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            announcer.isSpeaking.collect { speaking ->
                 assistantState.update { it.copy(isSpeaking = speaking) }
             }
         }
 
-        // Real-time driving event listener (uphill, downhill, hard accel, hard brake, stop-go, cruise)
+        // Real-time road & car event alerts (uphill, downhill, hard accel, hard brake, stop-go, cruising)
         viewModelScope.launch {
             telemetryRepo.drivingEvents.collect { event ->
                 if (event.isManualPreview || currentSettings.assistantCommentaryEnabled) {
-                    requestAssistantCommentary(event.type, isManualPreview = event.isManualPreview)
+                    publishAnnouncement(event.type)
                 }
             }
         }
 
-        // Monitor over-speed transitions for witty safety nudge
+        // Monitor over-speed, weather alerts, and 90-min break reminder locally
         viewModelScope.launch {
             telemetryRepo.telemetry.collect { telemetry ->
+                if (telemetry.elapsedSeconds == 0L) {
+                    breakReminderAnnouncedForTrip = false
+                }
+                if (!currentSettings.assistantCommentaryEnabled) return@collect
+
                 val speedInt = NavigationHelper.formatSpeedInt(telemetry.currentSpeedMps, currentSettings.speedUnit)
-                if (currentSettings.assistantCommentaryEnabled && speedInt > currentSettings.speedLimitValue) {
+                if (speedInt > currentSettings.speedLimitValue) {
                     val now = System.currentTimeMillis()
-                    if (now - overSpeedLastCommentMs > 60_000L) {
-                        overSpeedLastCommentMs = now
-                        requestAssistantCommentary(DrivingEventType.OVER_SPEED, isManualPreview = false)
+                    if (now - overSpeedLastAnnounceMs > 60_000L) {
+                        overSpeedLastAnnounceMs = now
+                        publishAnnouncement(DrivingEventType.OVER_SPEED)
                     }
+                }
+
+                if (telemetry.breakReminderActive && !breakReminderAnnouncedForTrip) {
+                    breakReminderAnnouncedForTrip = true
+                    publishAnnouncement(DrivingEventType.BREAK_REMINDER)
+                }
+
+                val weatherAlert = announcer.checkWeatherAlert(telemetry.weather)
+                if (weatherAlert != null) {
+                    publishTextAnnouncement(DrivingEventType.WEATHER_ALERT, weatherAlert)
                 }
             }
         }
     }
 
-    fun requestAssistantCommentary(eventType: DrivingEventType, isManualPreview: Boolean = true) {
-        commentaryJob?.cancel()
-        commentaryJob = viewModelScope.launch {
-            assistantState.update {
-                it.copy(
-                    isGenerating = true,
-                    activeEvent = eventType,
-                    streamingText = "",
-                    errorMessage = null
-                )
-            }
-            try {
-                val reply = aiRepo.streamCommentary(
-                    eventType = eventType,
-                    driverName = currentSettings.driverName,
-                    humorLevel = currentSettings.humorLevel,
-                    telemetry = telemetryRepo.telemetry.value,
-                    unit = currentSettings.speedUnit,
-                    speedLimit = currentSettings.speedLimitValue,
-                    isManualPreview = isManualPreview,
-                    onChunk = { partial ->
-                        assistantState.update { it.copy(streamingText = partial) }
-                    }
-                )
-                if (reply.isNotBlank()) {
-                    val msg = CoPilotMessage(
-                        id = System.currentTimeMillis(),
-                        eventType = eventType,
-                        text = reply
-                    )
-                    telemetryRepo.updateLatestAssistantMessage(msg)
-                    assistantState.update { state ->
-                        state.copy(
-                            isGenerating = false,
-                            activeEvent = eventType,
-                            streamingText = "",
-                            latestMessage = msg,
-                            errorMessage = null,
-                            history = (listOf(msg) + state.history).take(12)
-                        )
-                    }
-                    if (currentSettings.assistantVoiceEnabled) {
-                        voiceManager.speak(reply)
-                    }
-                } else {
-                    assistantState.update {
-                        it.copy(
-                            isGenerating = false,
-                            streamingText = "",
-                            errorMessage = "Asistan boş yanıt döndürdü. Tekrar deneyebilirsin."
-                        )
-                    }
-                }
-            } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Assistant commentary timed out", e)
-                assistantState.update {
-                    it.copy(
-                        isGenerating = false,
-                        streamingText = "",
-                        errorMessage = "Asistan yanıtı zaman aşımına uğradı. Lütfen tekrar dene."
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Assistant commentary failed", e)
-                val message = e.localizedMessage ?: "Asistan yanıt veremedi."
-                telemetryRepo.updateLatestAssistantMessage(
-                    CoPilotMessage(
-                        id = System.currentTimeMillis(),
-                        eventType = eventType,
-                        text = message,
-                        isError = true
-                    )
-                )
-                assistantState.update {
-                    it.copy(
-                        isGenerating = false,
-                        streamingText = "",
-                        errorMessage = message
-                    )
-                }
-            }
-        }
+    private fun publishAnnouncement(eventType: DrivingEventType) {
+        val text = announcer.buildEventMessage(
+            type = eventType,
+            driverName = currentSettings.driverName,
+            telemetry = telemetryRepo.telemetry.value,
+            unit = currentSettings.speedUnit,
+            speedLimit = currentSettings.speedLimitValue
+        )
+        publishTextAnnouncement(eventType, text)
     }
 
-    fun evaluateTrafficNow() {
-        if (assistantState.value.isTrafficLoading) return
-        trafficJob?.cancel()
-        trafficJob = viewModelScope.launch {
-            assistantState.update { it.copy(isTrafficLoading = true, trafficError = null) }
-            try {
-                val evaluation = aiRepo.evaluateTraffic(
-                    driverName = currentSettings.driverName,
-                    humorLevel = currentSettings.humorLevel,
-                    telemetry = telemetryRepo.telemetry.value,
-                    unit = currentSettings.speedUnit
-                )
-                val msg = CoPilotMessage(
-                    id = evaluation.timestampMs,
-                    eventType = DrivingEventType.TRAFFIC_CHECK,
-                    text = "${evaluation.density} (${evaluation.score}/10): ${evaluation.summary}"
-                )
-                telemetryRepo.updateLatestAssistantMessage(msg)
-                assistantState.update { state ->
-                    state.copy(
-                        isTrafficLoading = false,
-                        trafficEvaluation = evaluation,
-                        trafficError = null,
-                        latestMessage = msg,
-                        history = (listOf(msg) + state.history).take(12)
-                    )
-                }
-                if (currentSettings.assistantVoiceEnabled && evaluation.summary.isNotBlank()) {
-                    voiceManager.speak("${evaluation.summary} ${evaluation.tip}")
-                }
-            } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Traffic evaluation timed out", e)
-                assistantState.update {
-                    it.copy(
-                        isTrafficLoading = false,
-                        trafficError = "Trafik analizi zaman aşımına uğradı."
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Traffic evaluation failed", e)
-                assistantState.update {
-                    it.copy(
-                        isTrafficLoading = false,
-                        trafficError = e.localizedMessage ?: "Trafik değerlendirilemedi."
-                    )
-                }
-            }
+    private fun publishTextAnnouncement(eventType: DrivingEventType, text: String) {
+        if (text.isBlank()) return
+        val msg = CoPilotMessage(
+            id = System.currentTimeMillis(),
+            eventType = eventType,
+            text = text
+        )
+        telemetryRepo.updateLatestAssistantMessage(msg)
+        assistantState.update {
+            it.copy(
+                activeEvent = eventType,
+                latestMessage = msg
+            )
         }
+        announcer.speakIfEnabled(text, currentSettings.assistantVoiceEnabled)
     }
 
     fun speakText(text: String) {
-        voiceManager.speak(text)
+        announcer.speak(text)
     }
 
     fun stopSpeaking() {
-        voiceManager.stop()
+        announcer.stop()
     }
 
     fun completeWelcomeOnboarding(name: String) {
         viewModelScope.launch {
             settingsRepo.setDriverName(name, markWelcomeSeen = true)
             autoGreetedThisSession = true
-            // Trigger personalized greeting right after saving name
             currentSettings = currentSettings.copy(driverName = name.trim(), hasSeenWelcomePrompt = true)
-            requestAssistantCommentary(DrivingEventType.WELCOME, isManualPreview = false)
+            announcer.markWelcomeAnnounced()
+            publishAnnouncement(DrivingEventType.WELCOME)
         }
     }
 
     fun skipWelcomeOnboarding() {
         viewModelScope.launch {
             settingsRepo.markWelcomePromptSeen()
+            autoGreetedThisSession = true
+            announcer.markWelcomeAnnounced()
+            publishAnnouncement(DrivingEventType.WELCOME)
         }
     }
 
@@ -321,7 +225,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAssistantVoiceEnabled(enabled: Boolean) {
-        if (!enabled) voiceManager.stop()
+        if (!enabled) announcer.stop()
         viewModelScope.launch {
             settingsRepo.setAssistantVoiceEnabled(enabled)
         }
@@ -330,12 +234,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAssistantCommentaryEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepo.setAssistantCommentaryEnabled(enabled)
-        }
-    }
-
-    fun setHumorLevel(level: HumorLevel) {
-        viewModelScope.launch {
-            settingsRepo.setHumorLevel(level)
         }
     }
 
@@ -353,7 +251,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun finishAndSaveTrip(onResult: (Long?) -> Unit = {}) {
         viewModelScope.launch {
+            val snap = telemetryRepo.telemetry.value
             val id = telemetryRepo.finishAndSaveTrip(currentSettings.gaugeStyle)
+            if (id != null) {
+                val farewell = announcer.buildFarewellMessage(
+                    driverName = currentSettings.driverName,
+                    distanceMeters = snap.distanceMeters,
+                    elapsedSeconds = snap.elapsedSeconds,
+                    unit = currentSettings.speedUnit
+                )
+                publishTextAnnouncement(DrivingEventType.FAREWELL, farewell)
+            }
             onResult(id)
         }
     }
@@ -458,26 +366,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleVoiceChat() {
-        voiceConversation.toggleListening()
-    }
-
-    fun startVoiceListening() {
-        voiceConversation.startListening()
-    }
-
-    fun stopVoiceChat() {
-        voiceConversation.stopAll()
-    }
-
-    fun setVoiceContinuousMode(enabled: Boolean) {
-        voiceConversation.setContinuousMode(enabled)
-    }
-
-    fun clearVoiceChat() {
-        voiceConversation.clearConversation()
-    }
-
     fun syncCloudNow() {
         cloudSyncManager.syncNow()
     }
@@ -497,7 +385,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun hasLocationPermission(): Boolean = telemetryRepo.hasLocationPermission()
 
     override fun onCleared() {
-        voiceConversation.stopAll()
+        announcer.stop()
         telemetryRepo.stopCarConnectionObserver()
         super.onCleared()
     }

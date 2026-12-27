@@ -373,7 +373,7 @@ object WidescreenClusterRenderer {
             latestAiMessage != null -> latestAiMessage.text
             telemetry.tripState == TripState.RUNNING -> "Yol Kaydı Aktif · ${telemetry.activeRoutePoints.size} GPS noktası"
             telemetry.tripState == TripState.PAUSED -> "Yol Kaydı Duraklatıldı · Devam için dokun"
-            else -> "YolKokpit Asistan · Sürüşe Hazır"
+            else -> "YolKokpit · Sürüşe Hazır"
         }
         val barSub = buildString {
             append(style.displayName)

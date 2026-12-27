@@ -23,8 +23,8 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Brightness5
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DirectionsCar
@@ -77,7 +77,6 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.cloud.CloudSyncUiState
 import com.example.data.GpsStatus
-import com.example.data.HumorLevel
 import com.example.data.NavigationHelper
 import com.example.data.SpeedUnit
 import com.example.service.TripRecordingService
@@ -97,7 +96,6 @@ fun SettingsScreen(
     onDriverNameChange: (String) -> Unit,
     onAssistantVoiceChange: (Boolean) -> Unit,
     onAssistantCommentaryChange: (Boolean) -> Unit,
-    onHumorChange: (HumorLevel) -> Unit,
     onSpeedUnitChange: (SpeedUnit) -> Unit,
     onSpeedLimitChange: (Int) -> Unit,
     onHapticChange: (Boolean) -> Unit,
@@ -248,38 +246,13 @@ fun SettingsScreen(
                     )
 
                     ToggleRow(
-                        icon = Icons.Rounded.AutoAwesome,
+                        icon = Icons.Rounded.Campaign,
                         title = stringResource(R.string.settings_auto_comment_label),
                         subtitle = stringResource(R.string.settings_auto_comment_desc),
                         checked = settings.assistantCommentaryEnabled,
                         onCheckedChange = onAssistantCommentaryChange,
                         testTag = "auto_comment_switch"
                     )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 12.dp),
-                        color = accents.cardBorder
-                    )
-
-                    Text(
-                        text = stringResource(R.string.assistant_humor_label),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HumorLevel.entries.forEach { level ->
-                            FilterChip(
-                                selected = settings.humorLevel == level,
-                                onClick = { onHumorChange(level) },
-                                label = { Text(level.displayName) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.primary
-                                )
-                            )
-                        }
-                    }
                 }
             }
 
@@ -439,7 +412,7 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Sürüş Profili (Düzen + Tema + Asistan)",
+                        text = "Sürüş Profili (Düzen + Tema)",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

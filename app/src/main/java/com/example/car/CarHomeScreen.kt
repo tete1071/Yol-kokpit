@@ -9,7 +9,6 @@ import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
-import androidx.car.app.model.CarColor
 import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.NavigationTemplate
@@ -17,8 +16,6 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.example.R
-import com.example.ai.VoiceChatPhase
-import com.example.ai.VoiceConversationManager
 import com.example.data.AppSettings
 import com.example.data.ClusterLayoutMode
 import com.example.data.CoPilotMessage
@@ -43,7 +40,6 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
 
     private val telemetryRepo = DriveTelemetryRepository.getInstance(carContext)
     private val settingsRepo = SettingsRepository.getInstance(carContext)
-    private val voiceManager = VoiceConversationManager.getInstance(carContext)
 
     @Volatile
     private var telemetry = DriveTelemetry()
@@ -51,8 +47,6 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
     private var settings = AppSettings()
     @Volatile
     private var latestAiMessage: CoPilotMessage? = null
-    @Volatile
-    private var voicePhase: VoiceChatPhase = VoiceChatPhase.IDLE
     @Volatile
     private var surfaceContainer: SurfaceContainer? = null
     @Volatile
@@ -113,14 +107,6 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
                 }
                 scope.launch {
                     telemetryRepo.latestAssistantMessage.collectLatest { latestAiMessage = it }
-                }
-                scope.launch {
-                    voiceManager.state.collectLatest { vs ->
-                        if (voicePhase != vs.phase) {
-                            voicePhase = vs.phase
-                            invalidate()
-                        }
-                    }
                 }
                 startRenderLoop(scope)
             }
@@ -306,41 +292,8 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
             )
             .build()
 
-        // Secondary MapActionStrip for instant voice chat, layout, theme, and zoom directly from the wheel
-        val micIconBuilder = CarIcon.Builder(
-            IconCompat.createWithResource(carContext, R.drawable.ic_car_mic)
-        )
-        when (voicePhase) {
-            VoiceChatPhase.LISTENING -> micIconBuilder.setTint(CarColor.RED)
-            VoiceChatPhase.SPEAKING -> micIconBuilder.setTint(CarColor.GREEN)
-            VoiceChatPhase.THINKING -> micIconBuilder.setTint(CarColor.YELLOW)
-            else -> Unit
-        }
-
+        // Secondary MapActionStrip for instant layout, theme, and zoom directly from the wheel
         val mapActionStripBuilder = ActionStrip.Builder()
-            .addAction(
-                Action.Builder()
-                    .setIcon(micIconBuilder.build())
-                    .setOnClickListener {
-                        if (!voiceManager.hasAudioPermission()) {
-                            CarToast.makeText(
-                                carContext,
-                                "Mikrofon izni için telefonda Asistan → Konuş'a dokun",
-                                CarToast.LENGTH_LONG
-                            ).show()
-                        } else {
-                            val wasListening = voiceManager.state.value.phase == VoiceChatPhase.LISTENING
-                            voiceManager.toggleListening()
-                            CarToast.makeText(
-                                carContext,
-                                if (wasListening) "Dinleme durduruldu" else "Dinliyorum… Konuşabilirsin",
-                                CarToast.LENGTH_SHORT
-                            ).show()
-                            invalidate()
-                        }
-                    }
-                    .build()
-            )
             .addAction(
                 Action.Builder()
                     .setIcon(

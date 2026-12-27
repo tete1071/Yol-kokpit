@@ -196,6 +196,7 @@ enum class HumorLevel(val displayName: String, val promptDescription: String) {
 
 enum class DrivingEventType(val titleTr: String) {
     WELCOME("Hoş Geldin"),
+    FAREWELL("İyi Günler"),
     UPHILL_CLIMB("Yokuş Çıkışı"),
     DOWNHILL_DESCENT("Yokuş İnişi"),
     HARD_ACCELERATION("Ani Hızlanma"),
@@ -203,8 +204,10 @@ enum class DrivingEventType(val titleTr: String) {
     OVER_SPEED("Hız Limiti"),
     STOP_AND_GO_TRAFFIC("Dur-Kalk Trafik"),
     CRUISING("Akıcı Sürüş"),
-    TRAFFIC_CHECK("Trafik Analizi"),
-    VOICE_CHAT("Sesli Sohbet")
+    WEATHER_ALERT("Hava Durumu"),
+    BREAK_REMINDER("Mola Hatırlatma"),
+    TRAFFIC_CHECK("Trafik Durumu"),
+    VOICE_CHAT("Sesli Bildirim")
 }
 
 data class DrivingEvent(

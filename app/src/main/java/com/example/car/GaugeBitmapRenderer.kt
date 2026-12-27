@@ -908,7 +908,8 @@ object GaugeBitmapRenderer {
         canvas.drawText("K ▲", nPill.centerX(), nPill.centerY() + 6f, nPaint)
 
         val mapRect = RectF(24f, 64f, wf - 24f, hf - 102f)
-        // Draw real dark street map tiles if cached in MapTileCache
+        val mapClip = Path().apply { addRoundRect(mapRect, 20f, 20f, Path.Direction.CW) }
+        // Draw real bright street map tiles if cached in MapTileCache
         val viewport = com.example.data.MapTileCache.computeFitViewport(
             points = points,
             widthPx = mapRect.width(),
@@ -916,10 +917,10 @@ object GaugeBitmapRenderer {
             paddingPx = 36f
         )
         var drewAnyTile = false
+        canvas.save()
+        canvas.clipPath(mapClip)
+        canvas.drawRect(mapRect, Paint().apply { color = Color.parseColor("#E8ECEF") })
         if (viewport != null) {
-            canvas.save()
-            val mapClip = Path().apply { addRoundRect(mapRect, 20f, 20f, Path.Direction.CW) }
-            canvas.clipPath(mapClip)
             val tileSize = viewport.tileSizePx.toFloat()
             val tilePaint = Paint(Paint.FILTER_BITMAP_FLAG)
             for ((key, tx, ty) in viewport.visibleTiles(mapRect.width(), mapRect.height())) {
@@ -935,34 +936,45 @@ object GaugeBitmapRenderer {
                     drewAnyTile = true
                 }
             }
-            if (drewAnyTile) {
-                canvas.drawRect(mapRect, Paint().apply { color = Color.parseColor("#28060B12") })
-            }
-            canvas.restore()
         }
+        if (!drewAnyTile) {
+            val gridPaint = Paint().apply { color = Color.parseColor("#D3DCE6"); strokeWidth = 1.5f }
+            var gx = mapRect.left + 36f
+            while (gx < mapRect.right) {
+                canvas.drawLine(gx, mapRect.top, gx, mapRect.bottom, gridPaint)
+                gx += 36f
+            }
+            var gy = mapRect.top + 36f
+            while (gy < mapRect.bottom) {
+                canvas.drawLine(mapRect.left, gy, mapRect.right, gy, gridPaint)
+                gy += 36f
+            }
+        }
+        canvas.restore()
 
         if (points.size < 2) {
             // Concentric radar rings empty state
             val cx = mapRect.centerX()
             val cy = mapRect.centerY() - 10f
+            val pinColor = if (isLiveRecording) Color.parseColor("#DC2626") else Color.parseColor("#0284C7")
             listOf(96f, 62f).forEachIndexed { idx, rad ->
                 canvas.drawCircle(
                     cx, cy, rad,
                     Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         style = Paint.Style.STROKE
                         strokeWidth = 2.5f
-                        color = ColorUtils.setAlphaComponent(accent, if (idx == 0) 60 else 115)
+                        color = ColorUtils.setAlphaComponent(pinColor, if (idx == 0) 90 else 150)
                         if (idx == 0) pathEffect = DashPathEffect(floatArrayOf(12f, 9f), 0f)
                     }
                 )
             }
-            canvas.drawCircle(cx, cy, 24f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ColorUtils.setAlphaComponent(accent, 45) })
-            canvas.drawCircle(cx, cy, 9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent })
+            canvas.drawCircle(cx, cy, 24f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ColorUtils.setAlphaComponent(pinColor, 55) })
+            canvas.drawCircle(cx, cy, 9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pinColor })
             val emptyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = Typeface.create(dispFont, Typeface.BOLD)
                 textSize = 23f
                 textAlign = Paint.Align.CENTER
-                color = Color.parseColor("#DCE6F5")
+                color = Color.parseColor("#1E293B")
             }
             canvas.drawText(
                 if (isLiveRecording) "Hareket ettikçe yol izi çizilir" else "Bu kayıtta yeterli GPS noktası yok",
@@ -1138,25 +1150,25 @@ object GaugeBitmapRenderer {
         screenPts.forEachIndexed { idx, (x, y) ->
             if (idx == 0) fullPath.moveTo(x, y) else fullPath.lineTo(x, y)
         }
-        // Soft wide neon halo + focused inner halo
+        // Dark shadow + crisp white casing so route pops clearly over real bright streets
         canvas.drawPath(
             fullPath,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                this.strokeWidth = strokeWidth * 2.8f
+                this.strokeWidth = strokeWidth * 2.5f
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
-                color = Color.parseColor("#2400D4FF")
+                color = Color.parseColor("#550F172A")
             }
         )
         canvas.drawPath(
             fullPath,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                this.strokeWidth = strokeWidth * 1.65f
+                this.strokeWidth = strokeWidth * 1.9f
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
-                color = Color.parseColor("#4400D4FF")
+                color = Color.parseColor("#F0FFFFFF")
             }
         )
 
@@ -1172,10 +1184,10 @@ object GaugeBitmapRenderer {
             val b = points[i + 1]
             val speedFrac = (((a.speedMps + b.speedMps) / 2f) / peak).coerceIn(0f, 1f)
             segPaint.color = when {
-                speedFrac < 0.35f -> Color.parseColor("#2EE59D")
-                speedFrac < 0.70f -> Color.parseColor("#00D4FF")
-                speedFrac < 0.90f -> Color.parseColor("#FFD026")
-                else -> Color.parseColor("#FF4D5E")
+                speedFrac < 0.35f -> Color.parseColor("#059669")
+                speedFrac < 0.70f -> Color.parseColor("#0284C7")
+                speedFrac < 0.90f -> Color.parseColor("#D97706")
+                else -> Color.parseColor("#DC2626")
             }
             val (ax, ay) = screenPts[i]
             val (bx, by) = screenPts[i + 1]
@@ -1185,17 +1197,17 @@ object GaugeBitmapRenderer {
         val (sx, sy) = screenPts.first()
         val (ex, ey) = screenPts.last()
 
-        canvas.drawCircle(sx, sy, strokeWidth * 1.9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#3D2EE59D") })
-        canvas.drawCircle(sx, sy, strokeWidth * 1.1f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2EE59D") })
+        canvas.drawCircle(sx, sy, strokeWidth * 1.65f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+        canvas.drawCircle(sx, sy, strokeWidth * 1.15f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#059669") })
         canvas.drawCircle(sx, sy, strokeWidth * 0.45f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
 
-        canvas.drawCircle(ex, ey, strokeWidth * 1.9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#3DFF4D5E") })
-        canvas.drawCircle(ex, ey, strokeWidth * 1.15f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF4D5E") })
+        canvas.drawCircle(ex, ey, strokeWidth * 1.7f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+        canvas.drawCircle(ex, ey, strokeWidth * 1.2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#DC2626") })
         canvas.drawCircle(ex, ey, strokeWidth * 0.45f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
 
         if (drawLabels) {
-            drawMapTagPill(canvas, sx + 14f, sy - 13f, "BAŞ", Color.parseColor("#2EE59D"))
-            drawMapTagPill(canvas, ex + 14f, ey - 13f, "SON", Color.parseColor("#FF4D5E"))
+            drawMapTagPill(canvas, sx + 14f, sy - 13f, "BAŞ", Color.parseColor("#059669"))
+            drawMapTagPill(canvas, ex + 14f, ey - 13f, "SON", Color.parseColor("#DC2626"))
         }
     }
 
@@ -1496,7 +1508,7 @@ object GaugeBitmapRenderer {
 
         val disp = displayFont(context)
         val mono = monoFont(context)
-        val title = eventType?.titleTr ?: "Yol Asistanı"
+        val title = eventType?.titleTr ?: "Sesli Bildirim"
         canvas.drawText(
             title,
             cx,

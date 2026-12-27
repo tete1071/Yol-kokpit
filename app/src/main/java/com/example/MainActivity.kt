@@ -23,15 +23,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import android.widget.Toast
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DirectionsCar
-import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DirectionsCar
-import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
@@ -73,7 +69,6 @@ import com.example.ai.configureAppCheck
 import com.example.data.NavigationHelper
 import com.example.ui.MainViewModel
 import com.example.ui.components.WelcomeNameDialog
-import com.example.ui.screens.AssistantScreen
 import com.example.ui.screens.CarAutoScreen
 import com.example.ui.screens.CockpitScreen
 import com.example.ui.screens.PlacesScreen
@@ -84,7 +79,6 @@ import com.example.ui.theme.YolKokpitTheme
 
 private object Routes {
     const val COCKPIT = "cockpit"
-    const val ASSISTANT = "assistant"
     const val PLACES = "places"
     const val CAR_AUTO = "car_auto"
     const val SETTINGS = "settings"
@@ -113,13 +107,6 @@ private val topDestinations = listOf(
         selectedIcon = Icons.Rounded.History,
         unselectedIcon = Icons.Outlined.History,
         testTag = "nav_trips"
-    ),
-    NavDestination(
-        route = Routes.ASSISTANT,
-        labelRes = R.string.nav_assistant,
-        selectedIcon = Icons.Rounded.AutoAwesome,
-        unselectedIcon = Icons.Outlined.AutoAwesome,
-        testTag = "nav_assistant"
     ),
     NavDestination(
         route = Routes.CAR_AUTO,
@@ -378,26 +365,8 @@ private fun YolKokpitAppRoot(viewModel: MainViewModel) {
                                 onToggleHud = viewModel::toggleHudMode,
                                 onExitHud = viewModel::exitHudMode,
                                 onOpenCarHub = { navigateTo(Routes.CAR_AUTO) },
-                                onOpenAssistant = { navigateTo(Routes.ASSISTANT) },
                                 onOpenTripsHistory = { navigateTo(Routes.TRIPS) },
                                 onSpeakText = viewModel::speakText
-                            )
-                        }
-                        composable(Routes.ASSISTANT) {
-                            val voiceState by viewModel.voiceChatState.collectAsStateWithLifecycle()
-                            AssistantScreen(
-                                uiState = uiState,
-                                voiceState = voiceState,
-                                onToggleVoiceChat = viewModel::toggleVoiceChat,
-                                onStartVoiceListening = viewModel::startVoiceListening,
-                                onSetContinuousVoice = viewModel::setVoiceContinuousMode,
-                                onClearVoiceChat = viewModel::clearVoiceChat,
-                                onTriggerEvent = { event -> viewModel.requestAssistantCommentary(event, isManualPreview = true) },
-                                onEvaluateTraffic = viewModel::evaluateTrafficNow,
-                                onHumorChange = viewModel::setHumorLevel,
-                                onSaveDriverName = viewModel::setDriverName,
-                                onSpeakText = viewModel::speakText,
-                                onStopSpeaking = viewModel::stopSpeaking
                             )
                         }
                         composable(Routes.PLACES) {
@@ -469,7 +438,6 @@ private fun YolKokpitAppRoot(viewModel: MainViewModel) {
                                 onDriverNameChange = viewModel::setDriverName,
                                 onAssistantVoiceChange = viewModel::setAssistantVoiceEnabled,
                                 onAssistantCommentaryChange = viewModel::setAssistantCommentaryEnabled,
-                                onHumorChange = viewModel::setHumorLevel,
                                 onSpeedUnitChange = viewModel::setSpeedUnit,
                                 onSpeedLimitChange = viewModel::setSpeedLimit,
                                 onHapticChange = viewModel::setHapticWarningEnabled,

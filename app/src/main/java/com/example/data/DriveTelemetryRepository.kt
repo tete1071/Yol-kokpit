@@ -649,25 +649,40 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
         disconnectSaveJob = null
         _telemetry.update { it.copy(carConnectionStatus = status) }
         scope.launch {
-            val enabled = runCatching { settingsRepo.settingsFlow.first().autoRecordOnCarConnect }
-                .getOrDefault(true)
-            if (!enabled) return@launch
-
-            if (!hasLocationPermission()) {
-                TripRecordingService.postConnectPromptNotification(appContext)
-                return@launch
+            val settings = runCatching { settingsRepo.settingsFlow.first() }.getOrDefault(AppSettings())
+            if (settings.autoRecordOnCarConnect) {
+                if (!hasLocationPermission()) {
+                    TripRecordingService.postConnectPromptNotification(appContext)
+                } else {
+                    // Start the location foreground service so Android keeps GPS recording alive
+                    // even if the user never opens YolKokpit on Android Auto or on the phone.
+                    val fgsStarted = TripRecordingService.startServiceSafely(
+                        appContext,
+                        TripRecordingService.ACTION_START_RECORDING
+                    )
+                    startTracking()
+                    startAutoRecordingIfIdle()
+                    if (!fgsStarted && !TripRecordingService.hasBackgroundLocationPermission(appContext)) {
+                        TripRecordingService.postConnectPromptNotification(appContext)
+                    }
+                }
             }
 
-            // Start the location foreground service so Android keeps GPS recording alive
-            // even if the user never opens YolKokpit on Android Auto or on the phone.
-            val fgsStarted = TripRecordingService.startServiceSafely(
-                appContext,
-                TripRecordingService.ACTION_START_RECORDING
-            )
-            startTracking()
-            startAutoRecordingIfIdle()
-            if (!fgsStarted && !TripRecordingService.hasBackgroundLocationPermission(appContext)) {
-                TripRecordingService.postConnectPromptNotification(appContext)
+            // Simple local Turkish welcome announcement on car connect
+            val announcer = com.example.ai.DriveAnnouncer.getInstance(appContext)
+            if (announcer.shouldAnnounceWelcome()) {
+                val welcome = announcer.buildWelcomeMessage(
+                    driverName = settings.driverName,
+                    weather = _telemetry.value.weather
+                )
+                updateLatestAssistantMessage(
+                    CoPilotMessage(
+                        id = System.currentTimeMillis(),
+                        eventType = DrivingEventType.WELCOME,
+                        text = welcome
+                    )
+                )
+                announcer.speakIfEnabled(welcome, settings.assistantVoiceEnabled)
             }
         }
     }
@@ -690,6 +705,7 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
 
             val meaningful = snap.distanceMeters >= AUTO_SAVE_MIN_METERS ||
                 (snap.elapsedSeconds >= AUTO_SAVE_MIN_SECONDS && snap.activeRoutePoints.size >= 2)
+            val announcer = com.example.ai.DriveAnnouncer.getInstance(appContext)
             if (meaningful) {
                 val savedDist = NavigationHelper.formatDistance(snap.distanceMeters, settings.speedUnit)
                 val savedDur = NavigationHelper.formatDurationMinutesTr(snap.elapsedSeconds)
@@ -698,11 +714,41 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
                     val summary = "Yolculuk kaydedildi: $savedDist · $savedDur"
                     _autoSavedNotifications.tryEmit(summary)
                     TripRecordingService.postAutoSavedNotification(appContext, summary)
+                    val farewell = announcer.buildFarewellMessage(
+                        driverName = settings.driverName,
+                        distanceMeters = snap.distanceMeters,
+                        elapsedSeconds = snap.elapsedSeconds,
+                        unit = settings.speedUnit
+                    )
+                    updateLatestAssistantMessage(
+                        CoPilotMessage(
+                            id = System.currentTimeMillis(),
+                            eventType = DrivingEventType.FAREWELL,
+                            text = farewell
+                        )
+                    )
+                    announcer.speakIfEnabled(farewell, settings.assistantVoiceEnabled)
                 }
-            } else if (snap.tripState == TripState.RUNNING) {
-                // Avoid cluttering history with very short parked tests; pause instead.
-                _telemetry.update { it.copy(tripState = TripState.PAUSED) }
-                stopTimer()
+            } else {
+                if (snap.tripState == TripState.RUNNING) {
+                    // Avoid cluttering history with very short parked tests; pause instead.
+                    _telemetry.update { it.copy(tripState = TripState.PAUSED) }
+                    stopTimer()
+                }
+                val farewell = announcer.buildFarewellMessage(
+                    driverName = settings.driverName,
+                    distanceMeters = 0.0,
+                    elapsedSeconds = 0L,
+                    unit = settings.speedUnit
+                )
+                updateLatestAssistantMessage(
+                    CoPilotMessage(
+                        id = System.currentTimeMillis(),
+                        eventType = DrivingEventType.FAREWELL,
+                        text = farewell
+                    )
+                )
+                announcer.speakIfEnabled(farewell, settings.assistantVoiceEnabled)
             }
             if (_telemetry.value.tripState == TripState.IDLE &&
                 _telemetry.value.carConnectionStatus == CarConnectionStatus.NOT_CONNECTED

@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">YolKokpit</string>
-    <string name="app_subtitle">Android Auto Sürüş Asistanı</string>
+    <string name="app_subtitle">Android Auto Sürüş Kokpiti</string>
 
     <!-- Navigation -->
     <string name="nav_cockpit">Kokpit</string>
@@ -65,7 +65,7 @@
 
     <!-- Assistant & Welcome -->
     <string name="welcome_title">Hoş Geldin!</string>
-    <string name="welcome_subtitle">Sana adınla seslenebilmem ve yolda keyifli yorumlar yapabilmem için adını yaz.</string>
+    <string name="welcome_subtitle">Karşılama ve veda mesajlarında sana adınla seslenebilmem için adını yaz.</string>
     <string name="welcome_name_label">Sürücü Adı</string>
     <string name="welcome_name_placeholder">Örn. Hakan</string>
     <string name="welcome_start_btn">Yola Çıkalım</string>
@@ -119,13 +119,13 @@
 
     <!-- Settings Screen -->
     <string name="settings_title">Ayarlar</string>
-    <string name="settings_assistant_section">Yol Asistanı &amp; Profil</string>
+    <string name="settings_assistant_section">Sesli Bildirimler &amp; Profil</string>
     <string name="settings_driver_name">Sürücü Adı</string>
-    <string name="settings_driver_name_desc">Asistanın size hitap edeceği isim</string>
-    <string name="settings_voice_label">Sesli Asistan</string>
-    <string name="settings_voice_desc">Hoş geldin ve sürüş yorumlarını Türkçe sesli oku</string>
-    <string name="settings_auto_comment_label">Otomatik Sürüş Yorumları</string>
-    <string name="settings_auto_comment_desc">Yokuş, ani hızlanma ve ani freni algılayıp yorumla</string>
+    <string name="settings_driver_name_desc">Karşılama ve veda mesajlarında kullanılacak isim</string>
+    <string name="settings_voice_label">Sesli Bildirimler</string>
+    <string name="settings_voice_desc">Karşılama, veda ve yol/hava uyarılarını Türkçe sesli oku</string>
+    <string name="settings_auto_comment_label">Yol, Araç &amp; Hava Uyarıları</string>
+    <string name="settings_auto_comment_desc">Yokuş, ani fren/hızlanma, trafik, hız limiti, mola ve hava durumu uyarısı ver</string>
     <string name="settings_speed_section">Hız ve Uyarılar</string>
     <string name="settings_unit_label">Hız Birimi</string>
     <string name="settings_limit_label">Hız Limiti Uyarısı</string>

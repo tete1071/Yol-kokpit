@@ -112,6 +112,7 @@ object ClusterLayouts {
         } else null
 
         var drewTiles = false
+        canvas.drawRect(mapRect, Paint().apply { color = Color.parseColor("#E8ECEF") })
         if (viewport != null) {
             val tiles = viewport.visibleTiles(mapRect.width(), mapRect.height())
             val tilePaint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -122,21 +123,17 @@ object ClusterLayouts {
                     val dst = RectF(
                         mapRect.left + screenLeft,
                         mapRect.top + screenTop,
-                        mapRect.left + screenLeft + tilePx,
-                        mapRect.top + screenTop + tilePx
+                        mapRect.left + screenLeft + tilePx + 1f,
+                        mapRect.top + screenTop + tilePx + 1f
                     )
                     canvas.drawBitmap(bmp, null, dst, tilePaint)
                     drewTiles = true
                 }
             }
-            if (drewTiles) {
-                canvas.drawRect(mapRect, Paint().apply { color = Color.argb(46, 5, 8, 13) })
-            }
         }
 
         if (!drewTiles) {
-            // Crisp dark tactical grid fallback while offline/loading
-            val gridPaint = Paint().apply { color = Color.parseColor("#182434"); strokeWidth = 1.5f }
+            val gridPaint = Paint().apply { color = Color.parseColor("#D3DCE6"); strokeWidth = 1.5f }
             val step = 36f
             var gx = mapRect.left
             while (gx < mapRect.right) {
@@ -150,7 +147,7 @@ object ClusterLayouts {
             }
         }
 
-        // Draw live route track polyline over the map
+        // Draw live route track polyline over the bright real street map
         if (viewport != null && pts.size >= 2) {
             val path = Path()
             pts.forEachIndexed { idx, p ->
@@ -159,18 +156,24 @@ object ClusterLayouts {
                 else path.lineTo(mapRect.left + sx, mapRect.top + sy)
             }
             canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.style = Paint.Style.STROKE; strokeWidth = 11f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-                color = Color.argb(200, 5, 10, 18)
+                this.style = Paint.Style.STROKE; strokeWidth = 13f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+                color = Color.argb(90, 15, 23, 42)
+            })
+            canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.style = Paint.Style.STROKE; strokeWidth = 10f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+                color = Color.argb(240, 255, 255, 255)
             })
             canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 this.style = Paint.Style.STROKE; strokeWidth = 5.5f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-                color = accent
+                color = Color.parseColor("#0284C7")
             })
             val (startX, startY) = viewport.projectToScreen(pts.first().lat, pts.first().lng, mapRect.width(), mapRect.height())
-            canvas.drawCircle(mapRect.left + startX, mapRect.top + startY, 7f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2EE59D") })
+            canvas.drawCircle(mapRect.left + startX, mapRect.top + startY, 9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+            canvas.drawCircle(mapRect.left + startX, mapRect.top + startY, 6.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#059669") })
             val (endX, endY) = viewport.projectToScreen(pts.last().lat, pts.last().lng, mapRect.width(), mapRect.height())
-            canvas.drawCircle(mapRect.left + endX, mapRect.top + endY, 13f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ColorUtils.setAlphaComponent(accent, 90) })
-            canvas.drawCircle(mapRect.left + endX, mapRect.top + endY, 7f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+            canvas.drawCircle(mapRect.left + endX, mapRect.top + endY, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(120, 220, 38, 38) })
+            canvas.drawCircle(mapRect.left + endX, mapRect.top + endY, 7f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#DC2626") })
+            canvas.drawCircle(mapRect.left + endX, mapRect.top + endY, 3f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
         } else if (viewport != null && mapPoints.isNotEmpty()) {
             val p = mapPoints.last()
             val (cx, cy) = viewport.projectToScreen(p.lat, p.lng, mapRect.width(), mapRect.height())
