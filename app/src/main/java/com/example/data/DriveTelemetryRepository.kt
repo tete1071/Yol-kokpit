@@ -15,6 +15,7 @@ import android.os.Looper
 import androidx.car.app.connection.CarConnection
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
+import com.example.service.TripRecordingService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -96,18 +97,9 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
         }
         _telemetry.update { it.copy(carConnectionStatus = mapped) }
         if (previous == CarConnectionStatus.NOT_CONNECTED && mapped != CarConnectionStatus.NOT_CONNECTED) {
-            disconnectSaveJob?.cancel()
-            disconnectSaveJob = null
-            scope.launch {
-                val enabled = runCatching { settingsRepo.settingsFlow.first().autoRecordOnCarConnect }
-                    .getOrDefault(true)
-                if (enabled) {
-                    startTracking()
-                    startAutoRecordingIfIdle()
-                }
-            }
+            handleBackgroundCarConnectionDetected(mapped)
         } else if (previous != CarConnectionStatus.NOT_CONNECTED && mapped == CarConnectionStatus.NOT_CONNECTED) {
-            scheduleAutoSaveAfterDisconnect()
+            handleBackgroundCarDisconnected()
         }
     }
 
@@ -623,10 +615,18 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
                     )
                 }
                 startTimerIfNeeded()
+                TripRecordingService.startServiceSafely(
+                    appContext,
+                    TripRecordingService.ACTION_ENSURE_MONITORING
+                )
             }
             TripState.PAUSED -> {
                 _telemetry.update { it.copy(tripState = TripState.RUNNING) }
                 startTimerIfNeeded()
+                TripRecordingService.startServiceSafely(
+                    appContext,
+                    TripRecordingService.ACTION_ENSURE_MONITORING
+                )
             }
             TripState.RUNNING -> {
                 _telemetry.update { it.copy(tripState = TripState.PAUSED) }
@@ -641,6 +641,39 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
     }
 
     fun onCarSessionDisconnected() {
+        scheduleAutoSaveAfterDisconnect()
+    }
+
+    fun handleBackgroundCarConnectionDetected(status: CarConnectionStatus) {
+        disconnectSaveJob?.cancel()
+        disconnectSaveJob = null
+        _telemetry.update { it.copy(carConnectionStatus = status) }
+        scope.launch {
+            val enabled = runCatching { settingsRepo.settingsFlow.first().autoRecordOnCarConnect }
+                .getOrDefault(true)
+            if (!enabled) return@launch
+
+            if (!hasLocationPermission()) {
+                TripRecordingService.postConnectPromptNotification(appContext)
+                return@launch
+            }
+
+            // Start the location foreground service so Android keeps GPS recording alive
+            // even if the user never opens YolKokpit on Android Auto or on the phone.
+            val fgsStarted = TripRecordingService.startServiceSafely(
+                appContext,
+                TripRecordingService.ACTION_START_RECORDING
+            )
+            startTracking()
+            startAutoRecordingIfIdle()
+            if (!fgsStarted && !TripRecordingService.hasBackgroundLocationPermission(appContext)) {
+                TripRecordingService.postConnectPromptNotification(appContext)
+            }
+        }
+    }
+
+    fun handleBackgroundCarDisconnected() {
+        _telemetry.update { it.copy(carConnectionStatus = CarConnectionStatus.NOT_CONNECTED) }
         scheduleAutoSaveAfterDisconnect()
     }
 
@@ -662,12 +695,19 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
                 val savedDur = NavigationHelper.formatDurationMinutesTr(snap.elapsedSeconds)
                 val id = finishAndSaveTrip(settings.gaugeStyle, customTitle = null)
                 if (id != null) {
-                    _autoSavedNotifications.tryEmit("Yolculuk kaydedildi: $savedDist · $savedDur")
+                    val summary = "Yolculuk kaydedildi: $savedDist · $savedDur"
+                    _autoSavedNotifications.tryEmit(summary)
+                    TripRecordingService.postAutoSavedNotification(appContext, summary)
                 }
             } else if (snap.tripState == TripState.RUNNING) {
                 // Avoid cluttering history with very short parked tests; pause instead.
                 _telemetry.update { it.copy(tripState = TripState.PAUSED) }
                 stopTimer()
+            }
+            if (_telemetry.value.tripState == TripState.IDLE &&
+                _telemetry.value.carConnectionStatus == CarConnectionStatus.NOT_CONNECTED
+            ) {
+                TripRecordingService.stopServiceSafely(appContext)
             }
         }
     }
@@ -744,6 +784,9 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
                 drivingScore = 100,
                 breakReminderActive = false
             )
+        }
+        if (_telemetry.value.carConnectionStatus == CarConnectionStatus.NOT_CONNECTED) {
+            TripRecordingService.stopServiceSafely(appContext)
         }
     }
 

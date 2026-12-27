@@ -18,6 +18,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Brightness5
@@ -28,6 +32,8 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Speed
@@ -52,10 +58,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -70,6 +80,7 @@ import com.example.data.GpsStatus
 import com.example.data.HumorLevel
 import com.example.data.NavigationHelper
 import com.example.data.SpeedUnit
+import com.example.service.TripRecordingService
 import com.example.ui.MainUiState
 import com.example.ui.theme.LocalCockpitAccents
 import java.text.SimpleDateFormat
@@ -105,7 +116,41 @@ fun SettingsScreen(
     val settings = uiState.settings
     val scrollState = rememberScrollState()
     val hasPermission = uiState.telemetry.gpsStatus != GpsStatus.NO_PERMISSION
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasBgLocation by remember {
+        mutableStateOf(TripRecordingService.hasBackgroundLocationPermission(context))
+    }
+    var hasNotificationPerm by remember {
+        mutableStateOf(TripRecordingService.hasNotificationPermission(context))
+    }
     var showNameDialog by remember { mutableStateOf(false) }
+    var showBgLocationDialog by remember { mutableStateOf(false) }
+
+    val bgLocationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasBgLocation = granted || TripRecordingService.hasBackgroundLocationPermission(context)
+        if (!hasBgLocation) {
+            NavigationHelper.openAppSettings(context)
+        }
+    }
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotificationPerm = granted || TripRecordingService.hasNotificationPermission(context)
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasBgLocation = TripRecordingService.hasBackgroundLocationPermission(context)
+                hasNotificationPerm = TripRecordingService.hasNotificationPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val sliderRange = if (settings.speedUnit == SpeedUnit.KMH) 50f..180f else 30f..110f
 
@@ -533,29 +578,129 @@ fun SettingsScreen(
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (!hasPermission) {
-                            OutlinedButton(
-                                onClick = onRequestLocationPermission,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("settings_request_location_button")
-                            ) {
-                                Text(stringResource(R.string.permission_grant_btn))
+                    HorizontalDivider(color = accents.cardBorder)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MyLocation,
+                                contentDescription = null,
+                                tint = if (hasBgLocation) accents.connectedGreen else accents.warningAmber,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.settings_background_location_status),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_background_location_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
-                        OutlinedButton(
-                            onClick = { NavigationHelper.openAppSettings(context) },
+                        Text(
+                            text = if (hasBgLocation) {
+                                stringResource(R.string.settings_granted)
+                            } else {
+                                stringResource(R.string.settings_denied)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (hasBgLocation) accents.connectedGreen else accents.warningAmber
+                        )
+                    }
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        HorizontalDivider(color = accents.cardBorder)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Notifications,
+                                    contentDescription = null,
+                                    tint = if (hasNotificationPerm) accents.connectedGreen else accents.warningAmber,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_notification_status),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Text(
+                                text = if (hasNotificationPerm) {
+                                    stringResource(R.string.settings_granted)
+                                } else {
+                                    stringResource(R.string.settings_denied)
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (hasNotificationPerm) accents.connectedGreen else accents.warningAmber
+                            )
+                        }
+                    }
+
+                    if (!hasPermission) {
+                        Button(
+                            onClick = onRequestLocationPermission,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .height(48.dp)
-                                .testTag("open_system_settings_button")
+                                .testTag("settings_request_location_button")
                         ) {
-                            Text(stringResource(R.string.settings_open_app_settings))
+                            Text(stringResource(R.string.permission_grant_btn))
                         }
+                    } else if (!hasBgLocation) {
+                        Button(
+                            onClick = { showBgLocationDialog = true },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("settings_request_bg_location_button")
+                        ) {
+                            Text(stringResource(R.string.settings_background_location_btn))
+                        }
+                    }
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPerm) {
+                        OutlinedButton(
+                            onClick = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("settings_request_notifications_button")
+                        ) {
+                            Text(stringResource(R.string.settings_notification_btn))
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { NavigationHelper.openAppSettings(context) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("open_system_settings_button")
+                    ) {
+                        Text(stringResource(R.string.settings_open_app_settings))
                     }
                 }
             }
@@ -622,6 +767,31 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showNameDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    if (showBgLocationDialog) {
+        AlertDialog(
+            onDismissRequest = { showBgLocationDialog = false },
+            title = { Text(stringResource(R.string.settings_background_dialog_title)) },
+            text = { Text(stringResource(R.string.settings_background_dialog_desc)) },
+            confirmButton = {
+                Button(onClick = {
+                    showBgLocationDialog = false
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        bgLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    } else {
+                        NavigationHelper.openAppSettings(context)
+                    }
+                }) {
+                    Text(stringResource(R.string.settings_background_dialog_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBgLocationDialog = false }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }

@@ -135,14 +135,35 @@
     <string name="settings_keep_on_label">Ekranı Açık Tut</string>
     <string name="settings_keep_on_desc">Kokpit ekranındayken telefon ekranı kapanmasın</string>
     <string name="settings_auto_record_label">Android Auto\'da Otomatik Kayıt</string>
-    <string name="settings_auto_record_desc">Araç ekranına bağlanınca GPS yol kaydını otomatik başlat</string>
+    <string name="settings_auto_record_desc">Uygulamayı açmasan bile araç ekranına bağlanınca GPS yol kaydını arka planda başlat</string>
     <string name="settings_theme_label">Gündüz Kokpit Modu</string>
     <string name="settings_theme_desc">Parlak güneş ışığı için açık renkli tema kullan</string>
     <string name="settings_permissions_section">İzinler ve Sistem</string>
     <string name="settings_location_status">Konum İzni</string>
+    <string name="settings_background_location_status">Arka Plan Konumu</string>
+    <string name="settings_background_location_hint">Android Auto\'da uygulamayı açmadan otomatik kayıt için \'Her zaman izin ver\' seçin.</string>
+    <string name="settings_background_location_btn">Her Zaman İzin Ver</string>
+    <string name="settings_background_dialog_title">Arka Plan Konum İzni</string>
+    <string name="settings_background_dialog_desc">Telefon Android Auto\'ya bağlandığında YolKokpit uygulamasını açmadan yolculuğunu otomatik kaydedebilmek için konum izninin \'Her zaman izin ver\' olarak ayarlanması gerekir. Veriler yalnızca senin cihazında ve giriş yaptıysan kendi hesabında saklanır.</string>
+    <string name="settings_background_dialog_confirm">İzin Ayarını Aç</string>
+    <string name="settings_notification_status">Bildirim İzni</string>
+    <string name="settings_notification_btn">Bildirimlere İzin Ver</string>
     <string name="settings_granted">Verildi</string>
     <string name="settings_denied">Verilmedi</string>
     <string name="settings_open_app_settings">Sistem Ayarları</string>
     <string name="settings_about_section">Hakkında</string>
     <string name="settings_version">YolKokpit v2.0 · Değiştirilebilir Kadran · Rota Kaydı</string>
+
+    <!-- Background Recording Notifications -->
+    <string name="notif_channel_recording_name">Canlı Yolculuk Kaydı</string>
+    <string name="notif_channel_recording_desc">Android Auto bağlantısında arka planda devam eden yolculuk kaydı bildirimi</string>
+    <string name="notif_channel_events_name">Yolculuk Bildirimleri</string>
+    <string name="notif_channel_events_desc">Otomatik kaydedilen yolculuk özetleri ve bağlantı bildirimleri</string>
+    <string name="notif_recording_title_running">YolKokpit • Yolculuk Kaydediliyor</string>
+    <string name="notif_recording_title_paused">YolKokpit • Kayıt Duraklatıldı</string>
+    <string name="notif_recording_title_ready">YolKokpit • Android Auto Bağlı</string>
+    <string name="notif_action_finish_save">Bitir &amp; Kaydet</string>
+    <string name="notif_auto_saved_title">Yolculuk Otomatik Kaydedildi</string>
+    <string name="notif_connect_prompt_title">Android Auto Bağlandı</string>
+    <string name="notif_connect_prompt_desc">Otomatik kayıt için dokunun veya Ayarlar\'dan \'Her zaman izin ver\' seçin.</string>
 </resources>

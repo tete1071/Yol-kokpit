@@ -148,6 +148,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(ObsidianBackground.toArgb()),
             navigationBarStyle = SystemBarStyle.dark(ObsidianBackground.toArgb())
         )
+        handleAutoStartIntent(intent)
         setContent {
             val viewModel: MainViewModel = viewModel()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -172,6 +173,30 @@ class MainActivity : ComponentActivity() {
             YolKokpitTheme(dayMode = uiState.settings.dayModeEnabled) {
                 YolKokpitAppRoot(viewModel = viewModel)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAutoStartIntent(intent)
+    }
+
+    private fun handleAutoStartIntent(intent: android.content.Intent?) {
+        val shouldStart = intent?.getBooleanExtra(
+            com.example.service.TripRecordingService.EXTRA_AUTO_START_FROM_NOTIFICATION,
+            false
+        ) == true
+        if (!shouldStart) return
+        intent.removeExtra(com.example.service.TripRecordingService.EXTRA_AUTO_START_FROM_NOTIFICATION)
+        val repo = com.example.data.DriveTelemetryRepository.getInstance(applicationContext)
+        if (repo.hasLocationPermission()) {
+            com.example.service.TripRecordingService.startServiceSafely(
+                applicationContext,
+                com.example.service.TripRecordingService.ACTION_START_RECORDING
+            )
+            repo.startTracking()
+            repo.startAutoRecordingIfIdle()
         }
     }
 }
