@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.yolkokpit.qvrkpm"
     minSdk = 24
     targetSdk = 37
-    versionCode = 12
-    versionName = "12.0"
+    versionCode = 17
+    versionName = "17.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

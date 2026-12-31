@@ -36,10 +36,13 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.WavingHand
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -94,6 +97,9 @@ fun SettingsScreen(
     onGoogleSignOut: () -> Unit,
     onSyncCloudNow: () -> Unit,
     onDriverNameChange: (String) -> Unit,
+    onWelcomeMessageChange: (String) -> Unit,
+    onWelcomeIncludeWeatherChange: (Boolean) -> Unit,
+    onPreviewWelcome: (String, String, Boolean) -> Unit,
     onAssistantVoiceChange: (Boolean) -> Unit,
     onAssistantCommentaryChange: (Boolean) -> Unit,
     onSpeedUnitChange: (SpeedUnit) -> Unit,
@@ -122,6 +128,7 @@ fun SettingsScreen(
         mutableStateOf(TripRecordingService.hasNotificationPermission(context))
     }
     var showNameDialog by remember { mutableStateOf(false) }
+    var showWelcomeDialog by remember { mutableStateOf(false) }
     var showBgLocationDialog by remember { mutableStateOf(false) }
 
     val bgLocationLauncher = rememberLauncherForActivityResult(
@@ -225,6 +232,78 @@ fun SettingsScreen(
                             )
                         }
                     }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        color = accents.cardBorder
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WavingHand,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Karşılama Mesajı",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = settings.welcomeMessage.ifBlank { "Otomatik (saate göre)" },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                onPreviewWelcome(
+                                    settings.driverName,
+                                    settings.welcomeMessage,
+                                    settings.welcomeIncludeWeather
+                                )
+                            },
+                            modifier = Modifier.testTag("settings_preview_welcome_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = "Karşılamayı Dinle",
+                                tint = accents.connectedGreen,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { showWelcomeDialog = true },
+                            modifier = Modifier.testTag("settings_edit_welcome_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Karşılama Mesajını Düzenle",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        color = accents.cardBorder
+                    )
+
+                    ToggleRow(
+                        icon = Icons.Rounded.WbSunny,
+                        title = "Karşılamada Hava Durumu",
+                        subtitle = "Hitap ve mesajdan sonra kısa hava durumu bilgisini ekle",
+                        checked = settings.welcomeIncludeWeather,
+                        onCheckedChange = onWelcomeIncludeWeatherChange,
+                        testTag = "welcome_weather_switch"
+                    )
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 12.dp),
@@ -725,7 +804,7 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = nameVal,
                     onValueChange = { nameVal = it },
-                    label = { Text(stringResource(R.string.welcome_name_label)) },
+                    label = { Text("Hitap (Örn: Hakan Bey, Kaptan)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -740,6 +819,100 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showNameDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    if (showWelcomeDialog) {
+        var msgVal by remember(settings.welcomeMessage) { mutableStateOf(settings.welcomeMessage) }
+        AlertDialog(
+            onDismissRequest = { showWelcomeDialog = false },
+            title = { Text("Karşılama Mesajı") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Android Auto bağlanınca önce hitap, kısa bir esin ardından bu mesaj seslendirilir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        com.example.ai.DriveAnnouncer.WELCOME_PRESETS.forEach { (label, preset) ->
+                            FilterChip(
+                                selected = msgVal.trim() == preset,
+                                onClick = { msgVal = preset },
+                                label = { Text(label, maxLines = 1) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.primary
+                                )
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = msgVal,
+                        onValueChange = { if (it.length <= 180) msgVal = it },
+                        label = { Text("Özel mesaj (boşsa saate göre otomatik)") },
+                        placeholder = { Text("Örn: Yolunuz açık olsun!") },
+                        maxLines = 3,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("welcome_message_input")
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "1. Hitap: ${settings.driverName.ifBlank { "(boş — atlanır)" }}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "2. Mesaj: ${msgVal.trim().ifBlank { "Otomatik (Günaydın / İyi günler / İyi akşamlar)" }}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            onPreviewWelcome(
+                                settings.driverName,
+                                msgVal,
+                                settings.welcomeIncludeWeather
+                            )
+                        },
+                        modifier = Modifier.testTag("dialog_preview_welcome_button")
+                    ) {
+                        Text("Dinle")
+                    }
+                    Button(
+                        onClick = {
+                            onWelcomeMessageChange(msgVal.trim())
+                            showWelcomeDialog = false
+                        },
+                        modifier = Modifier.testTag("dialog_save_welcome_button")
+                    ) {
+                        Text(stringResource(R.string.action_save))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWelcomeDialog = false }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }

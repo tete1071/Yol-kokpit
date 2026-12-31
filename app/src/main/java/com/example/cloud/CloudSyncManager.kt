@@ -119,6 +119,8 @@ data class CloudUserConfig(
             bestZeroToHundredMs = best0100,
             allTimeTopSpeedMps = topSpeed,
             driverName = driverName.ifBlank { local.driverName },
+            welcomeMessage = local.welcomeMessage,
+            welcomeIncludeWeather = local.welcomeIncludeWeather,
             hasSeenWelcomePrompt = hasSeenWelcomePrompt || local.hasSeenWelcomePrompt,
             assistantVoiceEnabled = assistantVoiceEnabled,
             assistantCommentaryEnabled = assistantCommentaryEnabled,

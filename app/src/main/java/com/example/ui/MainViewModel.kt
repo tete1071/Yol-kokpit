@@ -164,14 +164,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun publishAnnouncement(eventType: DrivingEventType) {
+        if (eventType == DrivingEventType.WELCOME) {
+            val parts = announcer.buildWelcomeParts(
+                driverName = currentSettings.driverName,
+                customMessage = currentSettings.welcomeMessage,
+                weather = telemetryRepo.telemetry.value.weather,
+                includeWeather = currentSettings.welcomeIncludeWeather
+            )
+            publishPartsAnnouncement(DrivingEventType.WELCOME, parts)
+            return
+        }
         val text = announcer.buildEventMessage(
             type = eventType,
             driverName = currentSettings.driverName,
             telemetry = telemetryRepo.telemetry.value,
             unit = currentSettings.speedUnit,
-            speedLimit = currentSettings.speedLimitValue
+            speedLimit = currentSettings.speedLimitValue,
+            welcomeMessage = currentSettings.welcomeMessage,
+            welcomeIncludeWeather = currentSettings.welcomeIncludeWeather
         )
         publishTextAnnouncement(eventType, text)
+    }
+
+    private fun publishPartsAnnouncement(eventType: DrivingEventType, parts: List<String>) {
+        val combined = parts.joinToString(" ").trim()
+        if (combined.isBlank()) return
+        val msg = CoPilotMessage(
+            id = System.currentTimeMillis(),
+            eventType = eventType,
+            text = combined
+        )
+        telemetryRepo.updateLatestAssistantMessage(msg)
+        assistantState.update {
+            it.copy(
+                activeEvent = eventType,
+                latestMessage = msg
+            )
+        }
+        announcer.speakPartsIfEnabled(parts, currentSettings.assistantVoiceEnabled)
     }
 
     private fun publishTextAnnouncement(eventType: DrivingEventType, text: String) {
@@ -193,6 +223,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun speakText(text: String) {
         announcer.speak(text)
+    }
+
+    fun previewWelcomeMessage(
+        driverName: String = currentSettings.driverName,
+        customMessage: String = currentSettings.welcomeMessage,
+        includeWeather: Boolean = currentSettings.welcomeIncludeWeather
+    ) {
+        val parts = announcer.buildWelcomeParts(
+            driverName = driverName,
+            customMessage = customMessage,
+            weather = telemetryRepo.telemetry.value.weather,
+            includeWeather = includeWeather
+        )
+        announcer.speakParts(parts)
     }
 
     fun stopSpeaking() {
@@ -221,6 +265,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setDriverName(name: String) {
         viewModelScope.launch {
             settingsRepo.setDriverName(name, markWelcomeSeen = true)
+        }
+    }
+
+    fun setWelcomeMessage(message: String) {
+        viewModelScope.launch {
+            settingsRepo.setWelcomeMessage(message)
+        }
+    }
+
+    fun setWelcomeIncludeWeather(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setWelcomeIncludeWeather(enabled)
         }
     }
 

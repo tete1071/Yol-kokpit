@@ -451,6 +451,11 @@ private fun YolKokpitAppRoot(viewModel: MainViewModel) {
                                 },
                                 onSyncCloudNow = viewModel::syncCloudNow,
                                 onDriverNameChange = viewModel::setDriverName,
+                                onWelcomeMessageChange = viewModel::setWelcomeMessage,
+                                onWelcomeIncludeWeatherChange = viewModel::setWelcomeIncludeWeather,
+                                onPreviewWelcome = { name, message, includeWeather ->
+                                    viewModel.previewWelcomeMessage(name, message, includeWeather)
+                                },
                                 onAssistantVoiceChange = viewModel::setAssistantVoiceEnabled,
                                 onAssistantCommentaryChange = viewModel::setAssistantCommentaryEnabled,
                                 onSpeedUnitChange = viewModel::setSpeedUnit,

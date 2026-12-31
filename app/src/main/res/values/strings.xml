@@ -121,8 +121,8 @@
     <!-- Settings Screen -->
     <string name="settings_title">Ayarlar</string>
     <string name="settings_assistant_section">Sesli Bildirimler &amp; Profil</string>
-    <string name="settings_driver_name">Sürücü Adı</string>
-    <string name="settings_driver_name_desc">Karşılama ve veda mesajlarında kullanılacak isim</string>
+    <string name="settings_driver_name">Hitap</string>
+    <string name="settings_driver_name_desc">Önce ayrı seslendirilecek hitap (örn. Hakan Bey, Kaptan)</string>
     <string name="settings_voice_label">Sesli Bildirimler</string>
     <string name="settings_voice_desc">Karşılama, veda ve yol/hava uyarılarını Türkçe sesli oku</string>
     <string name="settings_auto_comment_label">Yol, Araç &amp; Hava Uyarıları</string>

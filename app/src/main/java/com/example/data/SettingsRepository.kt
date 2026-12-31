@@ -32,6 +32,8 @@ class SettingsRepository private constructor(private val context: Context) {
         val ALL_TIME_TOP_SPEED_MPS = androidx.datastore.preferences.core.floatPreferencesKey("all_time_top_speed_mps")
 
         val DRIVER_NAME = stringPreferencesKey("driver_name")
+        val WELCOME_MESSAGE = stringPreferencesKey("welcome_message")
+        val WELCOME_INCLUDE_WEATHER = booleanPreferencesKey("welcome_include_weather")
         val HAS_SEEN_WELCOME = booleanPreferencesKey("has_seen_welcome")
         val ASSISTANT_VOICE = booleanPreferencesKey("assistant_voice")
         val ASSISTANT_AUTO_COMMENT = booleanPreferencesKey("assistant_auto_comment")
@@ -72,6 +74,8 @@ class SettingsRepository private constructor(private val context: Context) {
             bestZeroToHundredMs = prefs[Keys.BEST_ZERO_TO_HUNDRED_MS] ?: 0L,
             allTimeTopSpeedMps = prefs[Keys.ALL_TIME_TOP_SPEED_MPS] ?: 0f,
             driverName = prefs[Keys.DRIVER_NAME] ?: "",
+            welcomeMessage = prefs[Keys.WELCOME_MESSAGE] ?: "",
+            welcomeIncludeWeather = prefs[Keys.WELCOME_INCLUDE_WEATHER] ?: true,
             hasSeenWelcomePrompt = prefs[Keys.HAS_SEEN_WELCOME] ?: false,
             assistantVoiceEnabled = prefs[Keys.ASSISTANT_VOICE] ?: true,
             assistantCommentaryEnabled = prefs[Keys.ASSISTANT_AUTO_COMMENT] ?: true,
@@ -168,6 +172,8 @@ class SettingsRepository private constructor(private val context: Context) {
             prefs[Keys.BEST_ZERO_TO_HUNDRED_MS] = s.bestZeroToHundredMs.coerceIn(0L, 60_000L)
             prefs[Keys.ALL_TIME_TOP_SPEED_MPS] = s.allTimeTopSpeedMps.coerceIn(0f, 200f)
             prefs[Keys.DRIVER_NAME] = s.driverName.trim()
+            prefs[Keys.WELCOME_MESSAGE] = s.welcomeMessage.trim()
+            prefs[Keys.WELCOME_INCLUDE_WEATHER] = s.welcomeIncludeWeather
             prefs[Keys.HAS_SEEN_WELCOME] = s.hasSeenWelcomePrompt
             prefs[Keys.ASSISTANT_VOICE] = s.assistantVoiceEnabled
             prefs[Keys.ASSISTANT_AUTO_COMMENT] = s.assistantCommentaryEnabled
@@ -197,6 +203,18 @@ class SettingsRepository private constructor(private val context: Context) {
             if (markWelcomeSeen) {
                 it[Keys.HAS_SEEN_WELCOME] = true
             }
+        }
+    }
+
+    suspend fun setWelcomeMessage(message: String) {
+        context.yokKokpitDataStore.edit {
+            it[Keys.WELCOME_MESSAGE] = message.trim().take(180)
+        }
+    }
+
+    suspend fun setWelcomeIncludeWeather(enabled: Boolean) {
+        context.yokKokpitDataStore.edit {
+            it[Keys.WELCOME_INCLUDE_WEATHER] = enabled
         }
     }
 

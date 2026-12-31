@@ -16,7 +16,9 @@ class VoiceAssistantManager(context: Context) : TextToSpeech.OnInitListener {
 
     private var tts: TextToSpeech? = null
     private var isReady = false
-    private var pendingSpeech: String? = null
+    private var pendingParts: List<String> = emptyList()
+    private var pendingPauseMs: Long = DEFAULT_PART_PAUSE_MS
+    private var lastUtteranceId: String? = null
 
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
@@ -48,45 +50,74 @@ class VoiceAssistantManager(context: Context) : TextToSpeech.OnInitListener {
             }
 
             override fun onDone(utteranceId: String?) {
-                _isSpeaking.value = false
+                if (utteranceId == null || utteranceId == lastUtteranceId) {
+                    _isSpeaking.value = false
+                }
             }
 
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                _isSpeaking.value = false
+                if (utteranceId == null || utteranceId == lastUtteranceId) {
+                    _isSpeaking.value = false
+                }
             }
         })
         isReady = true
-        pendingSpeech?.let { queued ->
-            pendingSpeech = null
-            speak(queued)
+        if (pendingParts.isNotEmpty()) {
+            val queued = pendingParts
+            val pause = pendingPauseMs
+            pendingParts = emptyList()
+            speakParts(queued, pause)
         }
     }
 
     fun speak(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+        speakParts(listOf(clean), pauseMs = 0L)
+    }
+
+    /**
+     * Speaks each non-blank part as a separate utterance with a short natural pause
+     * between them (e.g. salutation first, then welcome message, then weather).
+     */
+    fun speakParts(parts: List<String>, pauseMs: Long = DEFAULT_PART_PAUSE_MS) {
+        val cleaned = parts.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleaned.isEmpty()) return
         if (!isReady) {
-            pendingSpeech = clean
+            pendingParts = cleaned
+            pendingPauseMs = pauseMs
             return
         }
+        val engine = tts ?: return
         runCatching {
-            val utteranceId = UUID.randomUUID().toString()
-            tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            cleaned.forEachIndexed { index, part ->
+                val queueMode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+                if (index > 0 && pauseMs > 0L) {
+                    engine.playSilentUtterance(pauseMs, TextToSpeech.QUEUE_ADD, "pause_${UUID.randomUUID()}")
+                }
+                val utteranceId = UUID.randomUUID().toString()
+                if (index == cleaned.lastIndex) {
+                    lastUtteranceId = utteranceId
+                }
+                engine.speak(part, queueMode, null, utteranceId)
+            }
         }.onFailure {
-            Log.e(TAG, "Failed to speak utterance", it)
+            Log.e(TAG, "Failed to speak utterance sequence", it)
             _isSpeaking.value = false
         }
     }
 
     fun stop() {
-        pendingSpeech = null
+        pendingParts = emptyList()
+        lastUtteranceId = null
         runCatching { tts?.stop() }
         _isSpeaking.value = false
     }
 
     fun shutdown() {
-        pendingSpeech = null
+        pendingParts = emptyList()
+        lastUtteranceId = null
         runCatching {
             tts?.stop()
             tts?.shutdown()
@@ -94,5 +125,9 @@ class VoiceAssistantManager(context: Context) : TextToSpeech.OnInitListener {
         tts = null
         isReady = false
         _isSpeaking.value = false
+    }
+
+    companion object {
+        const val DEFAULT_PART_PAUSE_MS = 420L
     }
 }

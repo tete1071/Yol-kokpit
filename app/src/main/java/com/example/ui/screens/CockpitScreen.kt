@@ -257,7 +257,10 @@ fun CockpitScreen(
             // Compact read-only Voice Announcement Banner (greeting, farewell, road, car & weather)
             val bannerText = when {
                 uiState.assistant.latestMessage != null -> uiState.assistant.latestMessage.text
-                settings.driverName.isNotBlank() -> "Merhaba ${settings.driverName}. Yol, araç ve hava durumu bildirimleri hazır."
+                settings.driverName.isNotBlank() && settings.welcomeMessage.isNotBlank() ->
+                    "${settings.driverName} — ${settings.welcomeMessage}"
+                settings.welcomeMessage.isNotBlank() -> settings.welcomeMessage
+                settings.driverName.isNotBlank() -> "${settings.driverName} — Yol, araç ve hava durumu bildirimleri hazır."
                 else -> "Hoş geldiniz. Yol, araç ve hava durumu bildirimleri hazır."
             }
             Surface(

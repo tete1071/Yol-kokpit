@@ -638,6 +638,10 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
     fun onCarSessionConnected() {
         disconnectSaveJob?.cancel()
         disconnectSaveJob = null
+        scope.launch {
+            val settings = runCatching { settingsRepo.settingsFlow.first() }.getOrDefault(AppSettings())
+            announceWelcomeIfNeeded(settings)
+        }
     }
 
     fun onCarSessionDisconnected() {
@@ -667,24 +671,28 @@ class DriveTelemetryRepository private constructor(private val appContext: Conte
                     }
                 }
             }
-
-            // Simple local Turkish welcome announcement on car connect
-            val announcer = com.example.ai.DriveAnnouncer.getInstance(appContext)
-            if (announcer.shouldAnnounceWelcome()) {
-                val welcome = announcer.buildWelcomeMessage(
-                    driverName = settings.driverName,
-                    weather = _telemetry.value.weather
-                )
-                updateLatestAssistantMessage(
-                    CoPilotMessage(
-                        id = System.currentTimeMillis(),
-                        eventType = DrivingEventType.WELCOME,
-                        text = welcome
-                    )
-                )
-                announcer.speakIfEnabled(welcome, settings.assistantVoiceEnabled)
-            }
+            announceWelcomeIfNeeded(settings)
         }
+    }
+
+    private fun announceWelcomeIfNeeded(settings: AppSettings) {
+        val announcer = com.example.ai.DriveAnnouncer.getInstance(appContext)
+        if (!announcer.shouldAnnounceWelcome()) return
+        val parts = announcer.buildWelcomeParts(
+            driverName = settings.driverName,
+            customMessage = settings.welcomeMessage,
+            weather = _telemetry.value.weather,
+            includeWeather = settings.welcomeIncludeWeather
+        )
+        val combinedText = parts.joinToString(" ")
+        updateLatestAssistantMessage(
+            CoPilotMessage(
+                id = System.currentTimeMillis(),
+                eventType = DrivingEventType.WELCOME,
+                text = combinedText
+            )
+        )
+        announcer.speakPartsIfEnabled(parts, settings.assistantVoiceEnabled)
     }
 
     fun handleBackgroundCarDisconnected() {

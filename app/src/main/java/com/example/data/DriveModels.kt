@@ -323,6 +323,8 @@ data class AppSettings(
     val bestZeroToHundredMs: Long = 0L,
     val allTimeTopSpeedMps: Float = 0f,
     val driverName: String = "",
+    val welcomeMessage: String = "",
+    val welcomeIncludeWeather: Boolean = true,
     val hasSeenWelcomePrompt: Boolean = false,
     val assistantVoiceEnabled: Boolean = true,
     val assistantCommentaryEnabled: Boolean = true,

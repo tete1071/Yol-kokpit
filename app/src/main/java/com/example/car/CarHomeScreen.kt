@@ -347,6 +347,18 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
                     .build()
             )
         }
+        mapActionStripBuilder.addAction(
+            Action.Builder()
+                .setIcon(
+                    CarIcon.Builder(
+                        IconCompat.createWithResource(carContext, R.drawable.ic_car_tv)
+                    ).build()
+                )
+                .setOnClickListener {
+                    screenManager.push(CarMediaBrowserScreen(carContext))
+                }
+                .build()
+        )
 
         // Pure free-drive full-screen NavigationTemplate — surface fills 100% of Android Auto screen!
         val navBuilder = NavigationTemplate.Builder()

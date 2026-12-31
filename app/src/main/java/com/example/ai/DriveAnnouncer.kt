@@ -13,8 +13,8 @@ import kotlin.math.abs
 
 /**
  * Local, deterministic Turkish voice announcer powered by Android TextToSpeech.
- * Zero network AI, zero microphone permission — announces greeting, farewell,
- * and real-time road, car, and weather updates reliably.
+ * Zero network AI, zero microphone permission — announces separate salutation + custom
+ * welcome message, farewell, and real-time road, car, and weather updates reliably.
  */
 class DriveAnnouncer private constructor(context: Context) {
 
@@ -51,38 +51,94 @@ class DriveAnnouncer private constructor(context: Context) {
         }
     }
 
+    fun speakParts(parts: List<String>, pauseMs: Long = VoiceAssistantManager.DEFAULT_PART_PAUSE_MS) {
+        ttsManager.speakParts(parts, pauseMs)
+    }
+
+    fun speakPartsIfEnabled(
+        parts: List<String>,
+        voiceEnabled: Boolean,
+        pauseMs: Long = VoiceAssistantManager.DEFAULT_PART_PAUSE_MS
+    ) {
+        if (voiceEnabled) {
+            ttsManager.speakParts(parts, pauseMs)
+        }
+    }
+
     fun stop() {
         ttsManager.stop()
+    }
+
+    /**
+     * Builds the welcome announcement as separate spoken parts:
+     * 1) Hitap (driverName, if set)
+     * 2) Karşılama mesajı (user-selected/custom message, or time-of-day automatic greeting)
+     * 3) Hava durumu (optional, when weather snapshot is available)
+     */
+    fun buildWelcomeParts(
+        driverName: String,
+        customMessage: String = "",
+        weather: WeatherSnapshot? = null,
+        includeWeather: Boolean = true,
+        hourOfDay: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    ): List<String> {
+        val parts = mutableListOf<String>()
+
+        val cleanName = driverName.trim()
+        if (cleanName.isNotEmpty()) {
+            parts.add(cleanName)
+        }
+
+        val cleanCustom = customMessage.trim()
+        if (cleanCustom.isNotEmpty()) {
+            parts.add(cleanCustom)
+        } else {
+            val timeGreeting = when (hourOfDay) {
+                in 5..10 -> "Günaydın. İyi yolculuklar!"
+                in 11..16 -> "İyi günler. İyi yolculuklar!"
+                in 17..21 -> "İyi akşamlar. İyi yolculuklar!"
+                else -> "İyi geceler. İyi yolculuklar!"
+            }
+            parts.add(timeGreeting)
+        }
+
+        if (includeWeather) {
+            buildWelcomeWeatherPart(weather)?.let { parts.add(it) }
+        }
+        return parts
+    }
+
+    private fun buildWelcomeWeatherPart(weather: WeatherSnapshot?): String? {
+        val w = weather ?: return null
+        val temp = w.tempC.toInt()
+        return when (w.weatherCode) {
+            95, 96, 99 -> "Hava fırtınalı, $temp derece. Dikkatli sürün."
+            71, 73, 75, 77, 85, 86 -> "Dışarısı karlı, $temp derece. Yolda kayganlığa dikkat edin."
+            45, 48 -> "Hava sisli, $temp derece. Görüş mesafesine dikkat edin."
+            51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 ->
+                "Hava yağışlı, $temp derece. Takip mesafesini koruyun."
+            else -> if (w.tempC <= 3f) {
+                "Hava $temp derece. Buzlanma riskine dikkat edin."
+            } else {
+                "Hava ${w.conditionTr.lowercase(Locale("tr", "TR"))}, $temp derece."
+            }
+        }
     }
 
     fun buildWelcomeMessage(
         driverName: String,
         weather: WeatherSnapshot?,
+        customMessage: String = "",
+        includeWeather: Boolean = true,
         hourOfDay: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     ): String {
-        val greeting = when (hourOfDay) {
-            in 5..10 -> "Günaydın"
-            in 11..16 -> "İyi günler"
-            in 17..21 -> "İyi akşamlar"
-            else -> "İyi geceler"
-        }
-        val namePart = driverName.trim().takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty()
-        val weatherPart = weather?.let { w ->
-            val temp = w.tempC.toInt()
-            when (w.weatherCode) {
-                95, 96, 99 -> " Hava fırtınalı, $temp derece. Dikkatli sürün."
-                71, 73, 75, 77, 85, 86 -> " Dışarısı karlı, $temp derece. Yolda kayganlığa dikkat edin."
-                45, 48 -> " Hava sisli, $temp derece. Görüş mesafesine dikkat edin."
-                51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 ->
-                    " Hava yağışlı, $temp derece. Takip mesafesini koruyun."
-                else -> if (w.tempC <= 3f) {
-                    " Hava $temp derece. Buzlanma riskine dikkat edin."
-                } else {
-                    " Hava ${w.conditionTr.lowercase(Locale("tr", "TR"))}, $temp derece."
-                }
-            }
-        }.orEmpty()
-        return "$greeting$namePart.$weatherPart İyi yolculuklar!"
+        return buildWelcomeParts(
+            driverName = driverName,
+            customMessage = customMessage,
+            weather = weather,
+            includeWeather = includeWeather,
+            hourOfDay = hourOfDay
+        ).joinToString(" ")
     }
 
     fun buildFarewellMessage(
@@ -107,14 +163,21 @@ class DriveAnnouncer private constructor(context: Context) {
         driverName: String,
         telemetry: DriveTelemetry,
         unit: SpeedUnit,
-        speedLimit: Int
+        speedLimit: Int,
+        welcomeMessage: String = "",
+        welcomeIncludeWeather: Boolean = true
     ): String {
         val speedInt = NavigationHelper.formatSpeedInt(telemetry.currentSpeedMps, unit)
         val unitWord = if (unit == SpeedUnit.KMH) "kilometre" else "mil"
         val slopeAbs = abs(telemetry.slopePercent)
         val slopeText = String.format(Locale("tr", "TR"), "%.0f", slopeAbs)
         return when (type) {
-            DrivingEventType.WELCOME -> buildWelcomeMessage(driverName, telemetry.weather)
+            DrivingEventType.WELCOME -> buildWelcomeMessage(
+                driverName = driverName,
+                weather = telemetry.weather,
+                customMessage = welcomeMessage,
+                includeWeather = welcomeIncludeWeather
+            )
             DrivingEventType.FAREWELL -> buildFarewellMessage(
                 driverName = driverName,
                 distanceMeters = telemetry.distanceMeters,
@@ -204,6 +267,19 @@ class DriveAnnouncer private constructor(context: Context) {
     companion object {
         private const val WELCOME_COOLDOWN_MS = 2 * 60 * 1000L
         private const val WEATHER_COOLDOWN_MS = 20 * 60 * 1000L
+
+        /**
+         * Preset welcome messages shown in Settings. Empty string means automatic
+         * time-of-day greeting (Günaydın / İyi günler / İyi akşamlar / İyi geceler).
+         */
+        val WELCOME_PRESETS: List<Pair<String, String>> = listOf(
+            "Otomatik (saate göre)" to "",
+            "Hoş geldiniz, iyi yolculuklar!" to "Hoş geldiniz, iyi yolculuklar!",
+            "Yolunuz açık olsun!" to "Yolunuz açık olsun!",
+            "Emniyet kemerinizi takın" to "Emniyet kemerinizi takmayı unutmayın. Keyifli sürüşler!",
+            "Arabana hoş geldin" to "Arabana hoş geldin, bugün nereye gidiyoruz?",
+            "Güvenli sürüşler" to "Keyifli ve güvenli sürüşler dilerim."
+        )
 
         @Volatile
         private var INSTANCE: DriveAnnouncer? = null
