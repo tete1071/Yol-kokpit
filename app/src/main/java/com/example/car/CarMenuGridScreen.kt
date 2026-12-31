@@ -85,7 +85,6 @@ class CarMenuGridScreen(carContext: CarContext) : Screen(carContext) {
 
         val isRecording = telemetry.tripState == TripState.RUNNING
         val isPaused = telemetry.tripState == TripState.PAUSED
-        val savedPlacesCount = settings.allShortcuts.count { it.address.isNotBlank() }
 
         // 1. Gauge Style Picker (7 styles!)
         gridBuilder.addItem(
@@ -174,14 +173,14 @@ class CarMenuGridScreen(carContext: CarContext) : Screen(carContext) {
                 .build()
         )
 
-        // 6. Saved Places & Quick Routes
+        // 6. Live TV, Radio & M3U
         gridBuilder.addItem(
             GridItem.Builder()
-                .setTitle(carContext.getString(R.string.car_cat_saved))
-                .setText(if (savedPlacesCount > 0) "$savedPlacesCount kayıtlı yer" else "Ev, İş & Favori")
-                .setImage(tileIcon(R.drawable.ic_car_saved, "#2EE59D"), GridItem.IMAGE_TYPE_LARGE)
+                .setTitle("TV & Radyo")
+                .setText("Canlı yayın & M3U")
+                .setImage(tileIcon(R.drawable.ic_car_tv, "#FF4D5E", badge = "CANLI"), GridItem.IMAGE_TYPE_LARGE)
                 .setOnClickListener {
-                    screenManager.push(CarSavedPlacesScreen(carContext))
+                    screenManager.push(CarMediaBrowserScreen(carContext))
                 }
                 .build()
         )

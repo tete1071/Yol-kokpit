@@ -25,10 +25,12 @@ import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
@@ -71,6 +73,7 @@ import com.example.ui.MainViewModel
 import com.example.ui.components.WelcomeNameDialog
 import com.example.ui.screens.CarAutoScreen
 import com.example.ui.screens.CockpitScreen
+import com.example.ui.screens.MediaScreen
 import com.example.ui.screens.PlacesScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TripsScreen
@@ -79,6 +82,7 @@ import com.example.ui.theme.YolKokpitTheme
 
 private object Routes {
     const val COCKPIT = "cockpit"
+    const val MEDIA = "media"
     const val PLACES = "places"
     const val CAR_AUTO = "car_auto"
     const val SETTINGS = "settings"
@@ -107,6 +111,13 @@ private val topDestinations = listOf(
         selectedIcon = Icons.Rounded.History,
         unselectedIcon = Icons.Outlined.History,
         testTag = "nav_trips"
+    ),
+    NavDestination(
+        route = Routes.MEDIA,
+        labelRes = R.string.nav_media,
+        selectedIcon = Icons.Rounded.LiveTv,
+        unselectedIcon = Icons.Outlined.LiveTv,
+        testTag = "nav_media"
     ),
     NavDestination(
         route = Routes.CAR_AUTO,
@@ -369,6 +380,9 @@ private fun YolKokpitAppRoot(viewModel: MainViewModel) {
                                 onSpeakText = viewModel::speakText
                             )
                         }
+                        composable(Routes.MEDIA) {
+                            MediaScreen()
+                        }
                         composable(Routes.PLACES) {
                             PlacesScreen(
                                 uiState = uiState,
@@ -382,7 +396,8 @@ private fun YolKokpitAppRoot(viewModel: MainViewModel) {
                                 onResetTrip = viewModel::resetTrip,
                                 onGaugeStyleChange = viewModel::setGaugeStyle,
                                 onOpenTripsHistory = { navigateTo(Routes.TRIPS) },
-                                onOpenPlaces = { navController.navigate(Routes.PLACES) }
+                                onOpenPlaces = { navController.navigate(Routes.PLACES) },
+                                onOpenMedia = { navigateTo(Routes.MEDIA) }
                             )
                         }
                         composable(Routes.TRIPS) {

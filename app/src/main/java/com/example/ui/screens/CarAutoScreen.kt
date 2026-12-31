@@ -27,7 +27,7 @@ import androidx.compose.material.icons.rounded.Cable
 import androidx.compose.material.icons.rounded.DeveloperMode
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.EvStation
-import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.LocalParking
@@ -95,6 +95,7 @@ fun CarAutoScreen(
     onGaugeStyleChange: (GaugeStyle) -> Unit,
     onOpenTripsHistory: () -> Unit,
     onOpenPlaces: () -> Unit,
+    onOpenMedia: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -405,8 +406,8 @@ fun CarAutoScreen(
                                 Triple("Otopark", Icons.Rounded.LocalParking, MaterialTheme.colorScheme.primary) to {
                                     previewScreen = PreviewTemplate.CategoryList(YolKokpitCatalog.categories[2])
                                 },
-                                Triple("Kafe & Mola", Icons.Rounded.LocalCafe, accents.connectedGreen) to {
-                                    previewScreen = PreviewTemplate.CategoryList(YolKokpitCatalog.categories[3])
+                                Triple("TV & Radyo", Icons.Rounded.LiveTv, accents.alertRed) to {
+                                    onOpenMedia()
                                 },
                                 Triple("Kayıtlı", Icons.Rounded.Star, accents.warningAmber) to {
                                     previewScreen = PreviewTemplate.SavedList

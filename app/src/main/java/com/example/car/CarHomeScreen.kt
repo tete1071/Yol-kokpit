@@ -89,13 +89,12 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     init {
-        runCatching {
-            carContext.getCarService(AppManager::class.java).setSurfaceCallback(surfaceCallback)
-        }
-
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 isScreenVisible = true
+                runCatching {
+                    carContext.getCarService(AppManager::class.java).setSurfaceCallback(surfaceCallback)
+                }
                 telemetryRepo.startTracking()
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
                 screenScope = scope
